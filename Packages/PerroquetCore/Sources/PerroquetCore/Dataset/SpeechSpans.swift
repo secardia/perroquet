@@ -4,7 +4,7 @@ import Foundation
 ///
 /// The model transcribes these ranges spliced together (`spliced(_:)`), and they are stored as `speech_spans.json`
 /// next to the raw audio, so the annotation player skips exactly what the model did not hear while the waveform
-/// keeps the whole recording. Settings from the silence-trimming bench (`bench/RESULTS.md`): Silero VAD speech,
+/// keeps the whole recording. Settings from `experiments/silence-trimming`: Silero VAD speech,
 /// padded by 1 s on each side, so only pauses over 2 s are shortened.
 public struct SpeechSpans: Codable, Equatable, Sendable {
     /// File name in the recording folder.

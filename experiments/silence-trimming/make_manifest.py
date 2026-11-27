@@ -1,7 +1,8 @@
-"""Build manifest_annotated.json from a Validated_Recordings folder.
+"""Build the test set: manifest.json listing every validated recording with its annotated text.
 
-Usage: python make_manifest_annotated.py [recordings folder]
-Schema: manifest.json's {id, path, duration, ref} plus annotated_on_raw.
+Usage: uv run make_manifest.py [Validated_Recordings folder (default: the prod dataset)]
+Rows: {id, path, duration, ref, annotated_on_raw}; annotated_on_raw is true when the reference was written
+after 2026-11-25, i.e. while listening to the raw audio rather than Oriloq's cut audio.
 """
 
 import json
@@ -47,7 +48,7 @@ for d in sorted(SRC.iterdir()):
     )
 
 rows.sort(key=lambda r: r["duration"])
-(ROOT / "manifest_annotated.json").write_text(
+(ROOT / "manifest.json").write_text(
     json.dumps(rows, ensure_ascii=False, indent=1)
 )
 print(

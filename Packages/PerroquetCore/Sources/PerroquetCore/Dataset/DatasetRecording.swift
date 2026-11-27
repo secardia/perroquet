@@ -12,7 +12,7 @@ public struct DatasetRecording: Identifiable, Equatable, Sendable {
     /// `audio.wav` or `audio.flac`, never `audio_original.*`.
     public let audio: URL
 
-    /// Speech of the audio from `speech_spans.json` (written at save time or by `bench/speech_spans.sh`);
+    /// Speech of the audio from `speech_spans.json` (written at save time);
     /// nil when the folder has none or it is unreadable.
     public func readSpeechSpans() -> SpeechSpans? {
         guard let data = try? Data(contentsOf: folder.appending(path: SpeechSpans.fileName)) else { return nil }

@@ -1,12 +1,14 @@
-"""Score the trimbench output: WER/CER per variant vs full audio, with a paired bootstrap.
+"""Score transcripts: WER/CER per variant vs the `full` variant, with a paired bootstrap.
 
 Three scorings of the same transcripts:
-- normalized: lowercase, no punctuation (harness.normalize), the usual ASR metric;
+- normalized: lowercase, no punctuation (`normalize`), the usual ASR metric;
 - strict: raw text, punctuation marks are tokens of their own, case and punctuation count as full errors;
 - lax: the strict alignment, but an error that only differs by case or punctuation weighs 0.5.
 
-Usage: python bench_trim.py [results dir (default results/raw/trim)]
-Prints markdown tables to stdout.
+Input: a folder with one JSON per variant (`full.json` is the baseline), each a list of rows
+{id, ref, hyp, duration, kept_s, segments, time, annotated_on_raw, vad_time?, splice_time?}.
+
+Usage: uv run score.py <results dir> > report.md
 """
 
 import json
@@ -18,13 +20,19 @@ from pathlib import Path
 
 import jiwer
 import numpy as np
-from harness import normalize
 
-ROOT = Path(__file__).parent
 RESAMPLES, SEED = 2000, 0
 SPLICE_GAP_S = 0.15
 METHODS = ("silero", "fsmn", "energy")
 MINOR_WEIGHT = 0.5
+
+
+def normalize(text: str) -> str:
+    """Lowercase, apostrophes, hyphens and punctuation turned into spaces, spaces collapsed."""
+    text = unicodedata.normalize("NFC", text.lower())
+    text = text.replace("’", "'").replace("'", " ").replace("-", " ")
+    text = re.sub(r"[^\w\s]", " ", text)
+    return re.sub(r"\s+", " ", text).strip()
 STRICT_KEYS = ("wer_strict", "cer_strict", "wer_lax", "cer_lax")
 
 
@@ -305,7 +313,9 @@ def show(label: str, variant: str, data: dict[str, dict[str, FileScore]], key) -
 
 
 def main() -> None:
-    src = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "results/raw/trim"
+    if len(sys.argv) != 2:
+        sys.exit("usage: score.py <results dir>")
+    src = Path(sys.argv[1])
     data = {
         p.stem: per_file(json.loads(p.read_text())) for p in sorted(src.glob("*.json"))
     }
