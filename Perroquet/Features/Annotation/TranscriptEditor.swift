@@ -36,6 +36,17 @@ struct TranscriptEditor: NSViewRepresentable {
         textView.isRichText = false
         textView.importsGraphics = false
         textView.allowsUndo = true
+        // The transcript is a reference: nothing may change it behind the user's back, and nothing is underlined.
+        textView.isAutomaticSpellingCorrectionEnabled = false
+        textView.isAutomaticTextReplacementEnabled = false
+        textView.isAutomaticQuoteSubstitutionEnabled = false
+        textView.isAutomaticDashSubstitutionEnabled = false
+        textView.isAutomaticTextCompletionEnabled = false
+        textView.isAutomaticDataDetectionEnabled = false
+        textView.isAutomaticLinkDetectionEnabled = false
+        textView.inlinePredictionType = .no
+        textView.isGrammarCheckingEnabled = false
+        textView.isContinuousSpellCheckingEnabled = false
         textView.drawsBackground = false
         textView.insertionPointColor = NSColor(AppColors.textPrimary)
         textView.typingAttributes = Self.attributes
