@@ -61,6 +61,8 @@ public final class DictationController {
     private(set) var message: String?
     /// Why the microphone could not record during the last dictation.
     public private(set) var recordingError: String?
+    /// Shortcut presses refused because the model is still loading; the menu bar shakes the parrot at each one.
+    public private(set) var refusedPressCount = 0
 
     /// How the shortcut drives recording; persisted on change.
     public var mode: RecordingMode {
@@ -157,7 +159,8 @@ public final class DictationController {
     private func beginRecording() {
         guard transcriber.isReady else {
             isRetryingModel = transcriber.retryIfFailed()
-            message = isRetryingModel ? nil : String(localized: "The model is not ready yet.", bundle: .module)
+            message = nil
+            if !isRetryingModel { refusedPressCount += 1 }
             return
         }
         isRetryingModel = false

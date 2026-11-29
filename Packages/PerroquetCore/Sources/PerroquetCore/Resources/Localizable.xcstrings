@@ -162,16 +162,6 @@
         }
       }
     },
-    "The model is not ready yet.": {
-      "localizations": {
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Le modèle n’est pas encore prêt."
-          }
-        }
-      }
-    },
     "Transcription failed: %@": {
       "localizations": {
         "fr": {

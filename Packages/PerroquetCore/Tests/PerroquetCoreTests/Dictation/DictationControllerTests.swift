@@ -200,6 +200,7 @@ final class DictationControllerTests: XCTestCase {
         fakes.failed = true
         controller.hotkeyDown()
         XCTAssertEqual(fakes.retries, 1)
+        XCTAssertEqual(controller.refusedPressCount, 0)
         XCTAssertEqual(controller.state, .idle)
         XCTAssertEqual(controller.problem, "Loading the model…")
         XCTAssertTrue(fakes.events.isEmpty)
@@ -232,12 +233,15 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertNil(controller.message)
     }
 
-    func testMenuBarShowsAlertWhenIdleWithProblemAndParrotOnceRecording() {
+    func testPressWhileModelLoadsShakesParrotWithoutAlert() {
         let (controller, fakes) = make(mode: .tap)
         XCTAssertEqual(controller.menuBarIcon, .idle)
         fakes.ready = false
         controller.hotkeyDown()
-        XCTAssertEqual(controller.menuBarIcon, .problem)
+        controller.hotkeyDown()
+        XCTAssertEqual(controller.refusedPressCount, 2)
+        XCTAssertEqual(controller.menuBarIcon, .idle)
+        XCTAssertNil(controller.problem)
         fakes.ready = true
         controller.hotkeyDown()
         XCTAssertEqual(controller.state, .recording)
@@ -290,7 +294,7 @@ final class DictationControllerTests: XCTestCase {
         fakes.ready = false
         controller.hotkeyDown()
         XCTAssertEqual(controller.state, .idle)
-        XCTAssertNotNil(controller.message)
+        XCTAssertEqual(controller.refusedPressCount, 1)
         XCTAssertTrue(fakes.events.isEmpty)
     }
 

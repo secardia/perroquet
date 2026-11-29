@@ -55,7 +55,7 @@ struct PerroquetApp: App {
                 .environment(transcriber)
                 .environment(navigation)
         } label: {
-            MenuBarLabel(icon: controller.menuBarIcon)
+            MenuBarLabel(icon: controller.menuBarIcon, shakeTrigger: controller.refusedPressCount)
         }
         .menuBarExtraStyle(.menu)
 
