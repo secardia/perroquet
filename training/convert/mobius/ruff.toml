@@ -1,0 +1,3 @@
+# Copied from FluidInference mobius as is: not linted.
+[lint]
+select = []

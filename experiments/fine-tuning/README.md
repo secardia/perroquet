@@ -19,6 +19,41 @@
 - **Starting point (decided 2026-11-29): Oriloq with the 6-bit encoder, not the NVIDIA model.** On our dictations it beats the shipped model by 1.30 pt WER, with the same speed and RAM ([`french-finetunes`](../french-finetunes/README.md)). Oriloq publishes only merged weights. We rebuilt its `.nemo` from the MLX weights, and every recipe below starts from it (see [Starting point: Oriloq](#starting-point-oriloq)).
 - **Evaluation by 5-fold cross-validation**, grouped by day: 5 training runs on 80% of the dictations, each one scored on the 20% it never saw, so all 378 dictations are scored exactly once by a model that did not train on them. Then a final model is trained on 100%. Guardrails: FLEURS fr and en (see [Split](#3-split-5-fold-cross-validation)). The 378 are the dictations of `experiments/french-finetunes/manifest.json`: 380 validated recordings minus 2 excluded by the manifest.
 
+## Result: E2 became Ara-1 (2026-11-29)
+
+**E2 won and shipped as Ara-1.** The code now lives in [training/](../../training/README.md), which also holds the steps for the next release. This section keeps the measurements and choices behind it.
+
+- **Cross-validation:** 5 folds on 378 dictations, out-of-fold, in PyTorch with the 6-bit simulation. Report: [`report.md`](report.md).
+
+  | | WER | strict WER | ΔWER vs Oriloq [95% CI] |
+  |---|---|---|---|
+  | Oriloq 6-bit (baseline) | 6.90% | 12.30% | |
+  | E2 | 6.12% | 10.04% | −0.77 pt [−1.15, −0.42] |
+
+  - The gain is significant on every category: < 15 s −1.61 pt, ≥ 15 s −0.52 pt, and on dictations pre-filled by Oriloq.
+  - Test WER per fold (lowercase): 13.7/11.7/12.4/13.4/14.5% → 11.3/10.0/10.3/10.9/11.5%.
+  - Best step per fold: 300/100/100/250/400. Early stopping cut every fold at 500–600 steps out of 800.
+- **Run on the RTX 4070 (WSL), not on the Mac:**
+  - Speed: 80 s of audio per step, about 2 s per step, 7.4 GB of VRAM, about 18 min per fold.
+  - On the Mac, 4 × 20 s took 4–5 s per step, with 7–10.5 GB of GPU memory and the risk of swapping.
+- **Final model:** trained on 100% of the dictations for 400 steps in 14 min (final loss 0.30), merged, then exported to CoreML 6-bit.
+  - In FluidAudio, it scores 5.82% against 7.38% for Oriloq on the same 378 dictations. That gain is inflated, because the model was trained on those dictations.
+  - The out-of-fold −0.77 pt is the honest figure.
+  - The CoreML run confirms that the 6-bit palette does not break the model: no corrupted tokens.
+- **Smoke test on the Mac (60 steps, fold 0):** loss 0.69 → 0.47, dev WER 14.1% → 13.4%.
+- **Memory:** 45 s micro-batches made the Mac swap (steps went from 9 s to 430 s). bf16 autocast was neither faster nor lighter. The TDT loss in transformers ran out of memory at 45 s per batch, which is why `ara/tdt.py` exists.
+- **Cut check:** Oriloq scores 11.31% on the cut segments against 11.14% on the same 135 files whole, so the cuts cost almost nothing.
+
+**Choices and deviations from the guide**
+
+- **Data:** the Silero-spliced WAVs of `french-finetunes` (`build/ff-wav`, as the app hears them). Text: `’` → `'`, `« »` → `"`, `( ) _` removed (they are `<unk>` in the vocabulary). Long dictations are cut with Oriloq's own token times: a cut only falls between two reference words that both match the hypothesis, at the quietest 10 ms of the gap, and dynamic programming picks the cuts (segments 1-15 s, quiet gaps, sentence ends). **Check:** Oriloq on the cut segments scores 11.31% against 11.14% on the same 135 files whole, so the cuts cost almost nothing. No file was dropped for lack of a cut; 4 short fast dictations (5.0-6.2 words/s) were dropped by the 5 words/s filter, which is too strict (raise `MAX_WPS` next time).
+- **LoRA written by hand, not PEFT:** the 6-bit simulation has to round the merged weight W + (α/r)·B·A, which PEFT cannot do. r 16, α 32, dropout 0.1 on q/k/v/o of the 24 attention blocks (3.1 M parameters), plus decoder, `encoder_projector` and joint head trained in full (18.1 M). AdamW (0.9, 0.98), weight decay 1e-3, lr 1e-4 for both groups, warmup 5%, cosine, clip 1.0, fp32. BatchNorm kept in eval mode. SpecAugment as NeMo (2 × 27 mel bins, 10 × 5% of time).
+- **6-bit simulation:** the 198 frozen encoder tensors of ≥ 2,048 elements are palettized once at the start (1-D k-means, 64 centroids, per tensor), so the model adapts to the base that ships. The 96 merged LoRA tensors go through a straight-through estimator during the last 40% of steps (centroids refreshed every 50 steps). Every dev and test score uses the palettized weights. Our k-means is not coremltools' (quantile init, Lloyd): E6 still has to compare it with the real export.
+- **Split:** test = fold k, never used for any choice. Dev = 10% of the training days (27 segments, small and noisy), scored every 50 steps; the best dev checkpoint is kept, with early stopping after 4 evaluations without gain once the simulation is on.
+- **Out-of-fold scoring in PyTorch, not CoreML:** each test dictation is transcribed whole, in one pass, by the 6-bit-simulated model, and compared with the Oriloq baseline put through the same runtime (`baseline`). On fold 0 this baseline scores 7.33% against 8.34% for the real Oriloq 6-bit CoreML on the same 76 files (one pass instead of 15 s windows, our k-means, fp16 and ANE). So tonight measures the gain of the recipe inside one runtime; the CoreML numbers come after the conversion of the winner.
+- **Saved per fold:** only the trained weights (`trainable.safetensors`, ~85 MB) in `build/ft/runs/e2/fold<k>/`, not the 2.4 GB model.
+
+
 Legend: **[estimate]** is our own reasoning, **[unverified]** could not be confirmed from a source. External claims point to [Sources](#sources); a few URLs there are built from a repository path and were not opened.
 
 ## Goals and model anatomy
