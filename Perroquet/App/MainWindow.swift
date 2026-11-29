@@ -92,7 +92,9 @@ struct MainWindow: View {
             row(.microphone, icon: "mic")
             sidebarHeader("Data").padding(.top, 10)
             row(.review, icon: "text.badge.checkmark", count: annotation.pendingCount)
-            row(.validated, icon: "checkmark.circle", count: validated.validatedCount)
+            row(
+                .validated, icon: "checkmark.circle", count: validated.validatedCount,
+                highlightsIncrease: navigation.page == .review)
             Spacer()
         }
         .padding(.horizontal, 10)
@@ -107,20 +109,31 @@ struct MainWindow: View {
             .padding(.vertical, 4)
     }
 
-    private func row(_ page: Page, icon: String, count: Int = 0) -> some View {
+    private func row(
+        _ page: Page, icon: String, count: Int = 0, highlightsIncrease: Bool = false
+    ) -> some View {
         SidebarRow(
-            title: page.title, icon: icon, count: count, isSelected: navigation.page == page
+            title: page.title, icon: icon, count: count, isSelected: navigation.page == page,
+            highlightsIncrease: highlightsIncrease
         ) { navigation.page = page }
     }
 }
 
 /// Sidebar row: rounded, filled when selected, red-orange icon only on the selected page, count in a gray pill.
+/// When `highlightsIncrease` is on, a rising count rolls up and the pill flashes red-orange.
 private struct SidebarRow: View {
     let title: LocalizedStringKey
     let icon: String
     let count: Int
     let isSelected: Bool
+    let highlightsIncrease: Bool
     let action: () -> Void
+
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Count shown in the pill, set inside an animation so the digits can roll.
+    @State private var shownCount = 0
+    /// Whether the pill is in its highlighted state, just after an increase.
+    @State private var isHighlighted = false
 
     var body: some View {
         Button(action: action) {
@@ -133,13 +146,16 @@ private struct SidebarRow: View {
                     .font(.system(size: 13))
                     .foregroundStyle(isSelected ? AppColors.textPrimary : AppColors.text)
                 Spacer()
-                if count > 0 {
-                    Text(verbatim: String(count))
+                if shownCount > 0 {
+                    Text(verbatim: String(shownCount))
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(AppColors.textSecondary)
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: Double(shownCount)))
+                        .foregroundStyle(isHighlighted ? AppColors.accent : AppColors.textSecondary)
                         .padding(.horizontal, 7)
                         .padding(.vertical, 1)
-                        .background(Capsule().fill(AppColors.button))
+                        .background(Capsule().fill(isHighlighted ? AppColors.accentMuted : AppColors.button))
+                        .scaleEffect(isHighlighted && !reduceMotion ? 1.25 : 1)
                 }
             }
             .padding(.horizontal, 8)
@@ -153,5 +169,17 @@ private struct SidebarRow: View {
         .buttonStyle(.plain)
         .focusable(false)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .onChange(of: count, initial: true) { old, new in
+            guard highlightsIncrease, new > old else {
+                shownCount = new
+                return
+            }
+            withAnimation(.spring(duration: 0.35, bounce: 0.5)) {
+                shownCount = new
+                isHighlighted = true
+            } completion: {
+                withAnimation(.easeOut(duration: 0.6).delay(0.4)) { isHighlighted = false }
+            }
+        }
     }
 }
