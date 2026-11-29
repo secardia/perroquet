@@ -1,0 +1,5 @@
+manifest.json
+results/
+.venv/
+uv.lock
+runner/.build/
