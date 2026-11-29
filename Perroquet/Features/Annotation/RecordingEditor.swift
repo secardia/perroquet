@@ -7,6 +7,8 @@ struct RecordingEditor: View {
     @Binding var text: String
     /// Whether to start playing on arrival; called once per recording.
     let shouldAutoplay: () -> Bool
+    /// Searched text, marked in the transcript; blank marks nothing.
+    var highlight = ""
     let onDelete: () throws -> Void
     let onValidate: () throws -> Void
 
@@ -17,7 +19,6 @@ struct RecordingEditor: View {
     @AppStorage("playbackRate") private var rate = 1.0
     /// Whether playback skips the silences, when the recording's speech is known.
     @AppStorage("skipsSilences") private var skipsSilences = true
-    @FocusState private var editorFocused: Bool
 
     /// Speeds the speed button cycles through.
     private static let rates = [1, 1.5, 2]
@@ -25,17 +26,12 @@ struct RecordingEditor: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             playerRow
-            TextEditor(text: $text)
-                .font(.system(size: 15))
-                .foregroundStyle(AppColors.textPrimary)
-                .lineSpacing(4)
-                .scrollContentBackground(.hidden)
+            TranscriptEditor(text: $text, highlight: highlight)
                 .padding(.horizontal, 9)
                 .padding(.vertical, 7)
                 .background(
                     RoundedRectangle(cornerRadius: ControlCorners.card, style: .continuous)
                         .fill(AppColors.card))
-                .focused($editorFocused)
             if let message = actionError ?? player.errorMessage {
                 Text(message).foregroundStyle(AppColors.error)
             }
@@ -183,7 +179,6 @@ struct RecordingEditor: View {
         player.skippedSilences = skipsSilences ? speech : nil
         player.setRate(rate)
         player.load(recording.audio, autoplay: shouldAutoplay())
-        editorFocused = true
         let computed = await Waveform.peaks(of: recording.audio)
         if !Task.isCancelled { peaks = computed.isEmpty ? nil : computed }
     }

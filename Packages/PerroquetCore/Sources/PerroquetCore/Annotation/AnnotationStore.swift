@@ -10,7 +10,7 @@ import Observation
 public final class AnnotationStore {
     /// Loaded pending recordings, newest first.
     public var recordings: [DatasetRecording] { queue.recordings }
-    /// Recording being reviewed; nil when no recording is pending (all-done state).
+    /// Recording being reviewed; nil when no recording is pending (all-done state) or none matches the search.
     public private(set) var current: DatasetRecording?
     /// Text to edit for the current recording: its `transcription.txt`, read verbatim.
     public private(set) var currentText: String = ""
@@ -53,39 +53,43 @@ public final class AnnotationStore {
     }
 
     /// Re-reads the dataset off the main actor so new dictations show up; does nothing when the dataset
-    /// folders did not change or when a save or delete happened during the scan. When a pending recording
-    /// appeared, jumps to the newest pending one; otherwise keeps the current recording, or, when none is
-    /// current (all done), opens the first pending one if any.
+    /// folders did not change or when a save or delete happened during the scan. When the newest shown recording
+    /// just appeared, jumps to it; otherwise keeps the current recording when still shown, else opens the first.
     public func reload() async {
-        await queue.reload(keeping: { current?.id }) { listed, known in
-            let newest = queue.recordings.first
-            let hasNewPending = listed.contains { !known.contains($0) }
-            if hasNewPending, let newest {
+        await queue.reload(keeping: { current?.id }) { _, known in
+            if let newest = queue.recordings.first, !known.contains(newest.id) {
                 moveTo(newest, explicit: false)
-            } else if let id = current?.id, let refreshed = queue.recording(id: id) {
-                current = refreshed
             } else {
-                moveTo(newest, explicit: false)
+                keepOrOpenFirst()
             }
         }
+    }
+
+    /// Shows only the pending recordings whose transcription contains `text`, ignoring case; all of them when
+    /// `text` is blank. Keeps the current recording when it is still shown, otherwise opens the first match.
+    public func search(_ text: String) async {
+        await queue.search(text, keeping: { current?.id })
+        keepOrOpenFirst()
     }
 
     /// Writes `text` as the transcription of the current recording, moves it to Validated and
     /// advances to the next pending one. Throws on failure, leaving the position unchanged.
     public func save(_ text: String) throws {
         guard let current else { return }
+        let next = queue.next(after: current.id)
         try dataset.validate(id: current.id, text: text)
         queue.remove(current.id)
-        advance(after: current.id)
+        moveTo(next ?? queue.recordings.first, explicit: true)
     }
 
     /// Deletes the current recording from disk and advances to the next pending one. Throws on
     /// failure, leaving the position unchanged.
     public func delete() throws {
         guard let current else { return }
+        let next = queue.next(after: current.id)
         try dataset.delete(id: current.id)
         queue.remove(current.id)
-        advance(after: current.id)
+        moveTo(next ?? queue.recordings.first, explicit: true)
     }
 
     /// Goes to the pending recording `id` by a user action. No-op when it is the current one or not pending.
@@ -94,8 +98,12 @@ public final class AnnotationStore {
         moveTo(recording, explicit: true)
     }
 
-    private func advance(after id: String) {
-        moveTo(queue.older(than: id) ?? queue.recordings.first, explicit: true)
+    private func keepOrOpenFirst() {
+        if let refreshed = queue.recording(id: current?.id) {
+            current = refreshed
+        } else {
+            moveTo(queue.recordings.first, explicit: false)
+        }
     }
 
     private func moveTo(_ recording: DatasetRecording?, explicit: Bool) {

@@ -51,6 +51,16 @@
         }
       }
     },
+    "Clear search": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Effacer la recherche"
+          }
+        }
+      }
+    },
     "Copy": {
       "localizations": {
         "fr": {
@@ -301,6 +311,16 @@
         }
       }
     },
+    "No match": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucun résultat"
+          }
+        }
+      }
+    },
     "No silences": {
       "localizations": {
         "fr": {
@@ -477,6 +497,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Enregistrer les dictées"
+          }
+        }
+      }
+    },
+    "Search": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rechercher"
           }
         }
       }

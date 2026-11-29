@@ -7,30 +7,37 @@ struct AnnotationView: View {
     @Environment(ValidatedStore.self) private var validated
 
     @State private var draft = ""
+    @State private var query = ""
 
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(title: "To review")
-            if let current = store.current {
+            if store.pendingCount > 0 {
                 HStack(spacing: 0) {
                     RecordingList(
+                        query: $query,
                         recordings: store.recordings,
-                        selectedID: current.id,
+                        selectedID: store.current?.id,
                         rows: store.rows,
                         hasMore: store.hasMore,
                         onSelect: store.select,
                         onLoadMore: store.loadMore
                     )
                     .frame(width: 280)
-                    RecordingEditor(
-                        recording: current,
-                        text: $draft,
-                        shouldAutoplay: store.takeAutoplayRequest,
-                        onDelete: store.delete,
-                        onValidate: {
-                            try store.save(draft)
-                            Task { await validated.reload() }
-                        })
+                    if let current = store.current {
+                        RecordingEditor(
+                            recording: current,
+                            text: $draft,
+                            shouldAutoplay: store.takeAutoplayRequest,
+                            highlight: query,
+                            onDelete: store.delete,
+                            onValidate: {
+                                try store.save(draft)
+                                Task { await validated.reload() }
+                            })
+                    } else {
+                        Color.clear
+                    }
                 }
             } else {
                 ContentUnavailableView("All reviewed", systemImage: "checkmark.circle")
@@ -41,5 +48,6 @@ struct AnnotationView: View {
         .background(AppColors.background)
         .task { await store.reload() }
         .onChange(of: store.current?.id, initial: true) { draft = store.currentText }
+        .onChange(of: query) { Task { await store.search(query) } }
     }
 }

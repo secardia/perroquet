@@ -36,6 +36,48 @@ final class AnnotationStoreTests: XCTestCase {
         return session
     }
 
+    func testSearchShowsTheMatchingTranscriptionsAndKeepsTheCount() async throws {
+        try add("a", text: "Le chat dort")
+        try add("b", text: "un chien")
+        try add("c", text: "le CHAT mange")
+        try add("d", text: "rien")
+        let session = await store()
+        session.select("b")
+
+        await session.search("chat")
+        XCTAssertEqual(session.recordings.map(\.id), ["c", "a"])
+        XCTAssertEqual(session.current?.id, "c")
+        XCTAssertEqual(session.currentText, "le CHAT mange")
+        XCTAssertEqual(session.pendingCount, 4)
+
+        try session.save("le CHAT mange.")
+        XCTAssertEqual(session.current?.id, "a")
+        XCTAssertEqual(session.pendingCount, 3)
+
+        await session.search("chat dort")
+        XCTAssertEqual(session.recordings.map(\.id), ["a"])
+        await session.search("aucun")
+        XCTAssertTrue(session.recordings.isEmpty)
+        XCTAssertNil(session.current)
+
+        await session.search("  ")
+        XCTAssertEqual(session.recordings.map(\.id), ["d", "b", "a"])
+        XCTAssertEqual(session.current?.id, "d")
+    }
+
+    func testReloadKeepsTheSearch() async throws {
+        try add("a", text: "chat")
+        try add("b", text: "chien")
+        let session = await store()
+        await session.search("chat")
+        try add("c", text: "un chat")
+        try add("d", text: "un chien")
+        await session.reload()
+        XCTAssertEqual(session.recordings.map(\.id), ["c", "a"])
+        XCTAssertEqual(session.current?.id, "c")
+        XCTAssertEqual(session.pendingCount, 4)
+    }
+
     func testOpensOnNewestPendingOnly() async throws {
         try add("a")
         try add("b")

@@ -5,6 +5,7 @@ import Foundation
 /// Layout: `<root>/{Pending,Validated}_Recordings/<id>/` holding
 /// `audio.flac` (raw, 16 kHz mono 16-bit), `transcription_raw.txt`, `transcription.txt`, `infos.json`,
 /// and `speech_spans.json` (where the speech is, to skip the silences while listening) when detection succeeded.
+/// `infos.json` gains `validatedAt` when the recording is validated.
 /// Older folders may hold `audio.wav` instead; both are read.
 public struct DatasetStore: Sendable {
     /// Errors raised by dataset operations.
@@ -85,9 +86,15 @@ public struct DatasetStore: Sendable {
             .sorted { $0.id < $1.id }
     }
 
-    /// Ids of one status folder, newest first, from the folder listing alone: no recording is opened or statted.
+    /// Ids of one status folder, newest first. Pending: by recording date, from the folder listing alone.
+    /// Validated: by validation date (`validatedAt` of `infos.json`, recordings without one last), then by recording date.
     func ids(in status: RecordingStatus) -> [String] {
-        folders(in: status).map(\.lastPathComponent).sorted(by: >)
+        let folders = folders(in: status).sorted { $0.lastPathComponent > $1.lastPathComponent }
+        guard status == .validated else { return folders.map(\.lastPathComponent) }
+        return folders
+            .map { (stamp: validatedAt(in: $0) ?? -.infinity, id: $0.lastPathComponent) }
+            .sorted { ($0.stamp, $0.id) > ($1.stamp, $1.id) }
+            .map(\.id)
     }
 
     /// The recording `id` of a status folder, nil when its audio file is missing.
@@ -113,17 +120,14 @@ public struct DatasetStore: Sendable {
         }
     }
 
-    /// Writes `text` as the current transcription and moves the recording to Validated.
+    /// Writes `text` as the current transcription, moves the recording to Validated and stores `date` as its
+    /// `validatedAt`. Validating a recording again, from the Validated page, replaces its date.
     @discardableResult
-    func validate(id: String, text: String) throws -> DatasetRecording {
+    func validate(id: String, text: String, date: Date = Date()) throws -> DatasetRecording {
         let moved = try move(try locate(id: id), to: .validated)
         try write(text, to: moved.folder.appending(path: "transcription.txt"))
+        try stampValidation(in: moved.folder, date: date)
         return moved
-    }
-
-    /// Rewrites the transcription of a recording without changing its status.
-    func saveText(id: String, text: String) throws {
-        try write(text, to: try locate(id: id).folder.appending(path: "transcription.txt"))
     }
 
     /// Deletes the recording folder (audio, texts, infos) for good.
@@ -179,6 +183,22 @@ public struct DatasetStore: Sendable {
         return moved
     }
 
+    /// `validatedAt` of the recording folder, in seconds since the Foundation reference date; nil when absent.
+    private func validatedAt(in folder: URL) -> TimeInterval? {
+        guard let data = try? Data(contentsOf: folder.appending(path: "infos.json")) else { return nil }
+        return (try? JSONDecoder().decode(ValidationStamp.self, from: data))?.validatedAt
+    }
+
+    /// Sets `validatedAt` of `infos.json` to `date`, keeping every other key.
+    private func stampValidation(in folder: URL, date: Date) throws {
+        let url = folder.appending(path: "infos.json")
+        var infos = (try? Data(contentsOf: url))
+            .flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] } ?? [:]
+        infos["validatedAt"] = date.timeIntervalSinceReferenceDate
+        try JSONSerialization.data(withJSONObject: infos, options: [.sortedKeys, .withoutEscapingSlashes])
+            .write(to: url, options: .atomic)
+    }
+
     private func write(_ text: String, to url: URL) throws {
         try text.write(to: url, atomically: true, encoding: .utf8)
     }
@@ -191,7 +211,12 @@ public struct DatasetStore: Sendable {
     }
 }
 
-/// `infos.json` content.
+/// `validatedAt` of `infos.json`: seconds since the Foundation reference date, absent until validation.
+private struct ValidationStamp: Decodable {
+    let validatedAt: TimeInterval?
+}
+
+/// `infos.json` content at recording time.
 private struct RecordingInfos: Encodable {
     let modelIdentifier: String
     let duration: TimeInterval

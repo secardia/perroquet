@@ -134,13 +134,34 @@ final class DatasetStoreTests: XCTestCase {
         XCTAssertEqual(store.list().map(\.status), [.validated])
     }
 
-    func testSaveTextKeepsValidatedStatus() throws {
-        let recording = try store.addPending(samples: [0], transcription: record())
-        let validated = try store.validate(id: recording.id, text: "fixed")
-        try store.saveText(id: recording.id, text: "fixed again")
+    func testValidatingAgainRewritesTheTextAndReplacesTheValidationDate() throws {
+        let recording = try store.addPending(
+            samples: [0], transcription: record(), date: Date(timeIntervalSinceReferenceDate: 1_000))
+        let validated = try store.validate(
+            id: recording.id, text: "fixed", date: Date(timeIntervalSinceReferenceDate: 2_000))
+        XCTAssertEqual(try json(validated.folder.appending(path: "infos.json"))["validatedAt"] as? Double, 2_000)
+        try store.validate(id: recording.id, text: "fixed again", date: Date(timeIntervalSinceReferenceDate: 3_000))
+        let infos = try json(validated.folder.appending(path: "infos.json"))
+        XCTAssertEqual(Set(infos.keys), ["createdAt", "duration", "modelIdentifier", "validatedAt"])
+        XCTAssertEqual(infos["createdAt"] as? Double, 1_000)
+        XCTAssertEqual(infos["validatedAt"] as? Double, 3_000)
         XCTAssertEqual(validated.readTranscription(), "fixed again")
+        XCTAssertEqual(try text(validated.folder.appending(path: "transcription_raw.txt")), "hello world")
         XCTAssertEqual(store.ids(in: .validated), [recording.id])
         XCTAssertTrue(store.ids(in: .pending).isEmpty)
+    }
+
+    func testValidatedIDsAreOrderedByValidationDateThenUnstampedByID() throws {
+        for (id, second) in [("a", 30.0), ("b", 10.0), ("c", 20.0)] {
+            try store.addPending(samples: [0], transcription: record(), id: id)
+            try store.validate(id: id, text: "t", date: Date(timeIntervalSinceReferenceDate: second))
+        }
+        for id in ["d", "e"] {
+            let folder = root.appending(path: "Validated_Recordings/\(id)", directoryHint: .isDirectory)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            try Data().write(to: folder.appending(path: "audio.flac"))
+        }
+        XCTAssertEqual(store.ids(in: .validated), ["a", "c", "b", "e", "d"])
     }
 
     func testDeleteRemovesTheRecordingFolder() throws {

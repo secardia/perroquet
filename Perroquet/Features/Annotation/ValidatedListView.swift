@@ -6,17 +6,19 @@ struct ValidatedListView: View {
     @Environment(ValidatedStore.self) private var store
 
     @State private var draft = ""
+    @State private var query = ""
 
     var body: some View {
         VStack(spacing: 0) {
             PageHeader(title: "Validated")
-            if store.recordings.isEmpty {
+            if store.validatedCount == 0 {
                 ContentUnavailableView("No validated dictations", systemImage: "tray")
                     .foregroundStyle(AppColors.textTertiary)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 HStack(spacing: 0) {
                     RecordingList(
+                        query: $query,
                         recordings: store.recordings,
                         selectedID: store.selectedID,
                         rows: store.rows,
@@ -32,6 +34,7 @@ struct ValidatedListView: View {
         .background(AppColors.background)
         .task { await store.reload() }
         .onChange(of: store.selectedID, initial: true) { draft = store.currentText }
+        .onChange(of: query) { Task { await store.search(query) } }
     }
 
     @ViewBuilder
@@ -41,6 +44,7 @@ struct ValidatedListView: View {
                 recording: current,
                 text: $draft,
                 shouldAutoplay: store.takeAutoplayRequest,
+                highlight: query,
                 onDelete: store.delete,
                 onValidate: { try store.save(draft) })
         } else {
