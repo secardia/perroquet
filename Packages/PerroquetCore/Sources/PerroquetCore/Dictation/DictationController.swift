@@ -240,12 +240,12 @@ public final class DictationController {
         // The model hears only the speech; the whole audio when none is found or detection is unavailable.
         let speech = await speechDetector?.speechSpans(samples)
         let spliced = speech?.spliced(samples)
-        let trimmed = spliced.map { $0.count >= Self.minimumSamples } ?? false
+        let heard = spliced.flatMap { $0.count >= Self.minimumSamples ? $0 : nil }
         var record: TranscriptionRecord
         do {
-            record = try await transcriber.transcribe(trimmed ? spliced ?? samples : samples)
+            record = try await transcriber.transcribe(heard ?? samples)
             record.duration = Double(samples.count) / Double(DatasetStore.sampleRate)
-            record.trim = trimmed ? SpeechSpans.method : nil
+            record.trim = heard.map { _ in SpeechSpans.method }
         } catch {
             if id == generation { message = String(localized: "Transcription failed: \(error.localizedDescription)", bundle: .module) }
             return nil
@@ -262,7 +262,7 @@ public final class DictationController {
         } catch {
             message = String(localized: "Could not paste: \(error.localizedDescription)", bundle: .module)
         }
-        return (samples, speech, record)
+        return (samples, heard == nil ? nil : speech, record)
     }
 
     private func save(_ samples: [Float], _ speech: SpeechSpans?, _ record: TranscriptionRecord) async {

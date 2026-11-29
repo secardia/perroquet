@@ -56,4 +56,10 @@ final class SpeechSpansTests: XCTestCase {
         XCTAssertEqual(decoded, spans)
         XCTAssertEqual(spans.ranges, [0.235..<3])
     }
+
+    func testDecodingRejectsEmptyUnsortedOrOverlappingRanges() {
+        for json in [#"{"ranges":[]}"#, #"{"ranges":[[3,4],[1,2]]}"#, #"{"ranges":[[1,3],[2,4]]}"#, #"{"ranges":[[1,1]]}"#] {
+            XCTAssertThrowsError(try JSONDecoder().decode(SpeechSpans.self, from: Data(json.utf8)), json)
+        }
+    }
 }

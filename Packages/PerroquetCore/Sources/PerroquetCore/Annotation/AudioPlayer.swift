@@ -20,6 +20,8 @@ public final class AudioPlayer {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var rate: Float = 1
+    /// Below this distance a skip is not worth a seek, in seconds.
+    private static let skipTolerance: TimeInterval = 0.02
 
     public init() {}
 
@@ -54,6 +56,7 @@ public final class AudioPlayer {
                 let length = try await asset.load(.duration)
                 guard player === next else { return }
                 duration = length.seconds
+                if isPlaying { skipSilence(at: currentTime) }
             } catch {
                 guard player === next else { return }
                 errorMessage = String(localized: "Cannot open \(url.lastPathComponent): \(error.localizedDescription)", bundle: .module)
@@ -119,16 +122,22 @@ public final class AudioPlayer {
     }
 
     /// When silences are skipped and `time` falls in one, seeks to the next speech, or ends after the last one;
-    /// returns whether it moved.
+    /// returns whether it moved. Does nothing until the duration is known. While playing is starting
+    /// (`isPlaying` false), a `time` inside the trailing silence restarts from the first speech range instead
+    /// of ending, so playing a finished recording again does not stop at once.
     @discardableResult
     private func skipSilence(at time: TimeInterval) -> Bool {
-        guard let speech = skippedSilences else { return false }
+        guard duration > 0, let speech = skippedSilences else { return false }
         guard let next = speech.playableTime(from: time) else {
+            if !isPlaying {
+                seek(to: speech.ranges[0].lowerBound)
+                return true
+            }
             player?.pause()
             finished()
             return true
         }
-        guard next > time + SpeechSpans.skipTolerance else { return false }
+        guard next > time + Self.skipTolerance else { return false }
         seek(to: next)
         return true
     }

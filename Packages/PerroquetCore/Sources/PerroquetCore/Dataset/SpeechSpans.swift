@@ -15,11 +15,25 @@ public struct SpeechSpans: Codable, Equatable, Sendable {
     static let padding: TimeInterval = 1.0
     /// Silence put between two spliced ranges, in seconds.
     static let spliceGap: TimeInterval = 0.15
-    /// Below this distance a skip is not worth a seek, in seconds.
-    static let skipTolerance: TimeInterval = 0.02
 
     /// Speech ranges in seconds.
     let ranges: [Range<TimeInterval>]
+
+    /// Decodes stored ranges; throws unless they are non-empty, sorted and disjoint.
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let ranges = try container.decode([Range<TimeInterval>].self, forKey: .ranges)
+        let valid = !ranges.isEmpty
+            && ranges.allSatisfy { !$0.isEmpty }
+            && zip(ranges, ranges.dropFirst()).allSatisfy { $0.upperBound <= $1.lowerBound }
+        guard valid else {
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: decoder.codingPath, debugDescription: "Speech ranges must be non-empty, sorted and disjoint"))
+        }
+        self.ranges = ranges
+    }
+
+    private enum CodingKeys: String, CodingKey { case ranges }
 
     /// Pads the detected segments, clamps them to `duration`, merges the overlapping ones and rounds to the
     /// millisecond; nil when nothing is left.

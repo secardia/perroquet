@@ -140,6 +140,19 @@ final class DictationControllerTests: XCTestCase {
         XCTAssertEqual(fakes.saved.map(\.duration), [6])
     }
 
+    func testTranscribesTheWholeAudioWhenTheSplicedSpeechIsTooShort() async {
+        let (controller, fakes) = make(mode: .tap)
+        let rate = DatasetStore.sampleRate
+        fakes.samples = [Float](repeating: 0.1, count: rate / 2)
+        fakes.speech = SpeechSpans(detected: [5..<6], duration: 10)
+        controller.hotkeyDown()
+        controller.hotkeyDown()
+        await settle(controller)
+        XCTAssertEqual(fakes.heard, [fakes.samples])
+        XCTAssertEqual(fakes.saved.map(\.trim), [nil])
+        XCTAssertEqual(fakes.savedSpeech, [nil])
+    }
+
     func testTranscribesTheWholeAudioWhenNoSpeechIsFound() async {
         let (controller, fakes) = make(mode: .tap)
         fakes.speech = nil

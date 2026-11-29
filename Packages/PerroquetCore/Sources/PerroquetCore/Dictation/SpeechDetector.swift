@@ -4,8 +4,8 @@ import Foundation
 /// Finds the speech of a dictation with FluidAudio's Silero VAD: the model transcribes only that speech, and the
 /// annotation player skips the rest.
 ///
-/// The model is downloaded and loaded on first use; when that fails, `speechSpans` returns nil (the dictation is
-/// then transcribed whole) and the next call retries.
+/// The model is downloaded and loaded by `load()` at launch, else on first use; when that fails, `speechSpans`
+/// returns nil (the dictation is then transcribed whole) and the next call retries.
 public actor SpeechDetector: SpeechDetecting {
     /// Speech starts above this probability (`SpeechSpans.method`).
     private static let threshold: Float = 0.5
@@ -16,6 +16,7 @@ public actor SpeechDetector: SpeechDetecting {
 
     /// Padding is applied by `SpeechSpans`: FluidAudio's own padding asserts above `minSpeechDuration` in debug
     /// builds, and gives the same ranges once merged.
+    /// `maxSpeechDuration` is 3600 s: no forced split within an hour of dictation.
     private static let segmentation = VadSegmentationConfig(
         minSpeechDuration: 0.15,
         minSilenceDuration: minimumSilence,
@@ -26,7 +27,7 @@ public actor SpeechDetector: SpeechDetecting {
         negativeThresholdOffset: hysteresis
     )
 
-    private var manager: VadManager?
+    private var loading: Task<VadManager?, Never>?
 
     public init() {}
 
@@ -48,7 +49,10 @@ public actor SpeechDetector: SpeechDetecting {
     }
 
     private func loadedManager() async -> VadManager? {
-        if manager == nil { manager = try? await VadManager() }
+        let task = loading ?? Task { try? await VadManager() }
+        loading = task
+        let manager = await task.value
+        if manager == nil, loading == task { loading = nil }
         return manager
     }
 }
