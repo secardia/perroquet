@@ -31,15 +31,14 @@
 - **Test set:** `make_manifest.py` lists the validated recordings of the prod dataset with their text, `speech_spans.json` path, `annotated_on_raw` (reference written while listening to raw audio, from 2026-11-25) and `prefilled_by_int8` (`infos.json` names the Parakeet model). The folder holds 380; 2 have an empty reference and are skipped, so 378, all with spans (the full-audio fallback is never exercised).
 - **ASR:** the app's settings: FluidAudio 0.18.3, Parakeet TDT v3, encoder on `.cpuAndNeuralEngine`, `language: nil`, greedy decoding, fresh decoder state per file, warm-up on 1 s of silence. Only `encoderPrecision` changes.
 - **Audio:** the 16 kHz FLAC spliced with the speech ranges, 150 ms of silence between them (the runner re-implements `SpeechSpans.spliced` line by line).
-- **Runs:** one precision per process (`runner/`), under `guard.py` (memory watchdog) and `sysmem.py` (system memory sampled every 100 ms, 3 s baseline), order int8, int8-v2, int4. Timing covers `transcribe` only. Load is capped at 10 minutes. `./run.sh` twice: `full` (first time, includes the downloads) and `full-cached`.
+- **Runs:** one precision per process (Swift runner, now removed), under `guard.py` (memory watchdog) and `sysmem.py` (system memory sampled every 100 ms, 3 s baseline), order int8, int8-v2, int4. Timing covers `transcribe` only. Load is capped at 10 minutes. `./run.sh` twice: `full` (first time, includes the downloads) and `full-cached`.
 - **Scoring (`score.py`):** same as `silence-trimming`: corpus WER and CER on normalized text, strict and lax variants, paired bootstrap over files (2000 resamples, seed 0) for Δ vs `int8`. RTFx = total audio / total ASR time; "spliced" uses the audio the model received.
 
 ## Reproduce
 
+The runner that produced the transcripts and the memory figures (`runner/` in Swift with FluidAudio, `run.sh`, `guard.py`, `sysmem.py`, `footprint.py`) was removed once the decision was made; it is in git at commit `91fe925`. Any new runner only has to write, per precision, the `<precision>.json`, `<precision>.meta.json` and `sysmem.jsonl` that `score.py` documents.
+
 ```bash
 uv run make_manifest.py              # writes manifest.json from the prod dataset
-./run.sh <run-name>                  # builds the runner, runs the 3 precisions, writes results/<run-name>/
 uv run score.py results/<run-name> > report.md
 ```
-
-The first run of `int8-v2` and `int4` downloads their encoders from Hugging Face. Close heavy apps and plug the Mac in first. The runner (`runner/`) is to be deleted once the decision is made; it stays in git history.
