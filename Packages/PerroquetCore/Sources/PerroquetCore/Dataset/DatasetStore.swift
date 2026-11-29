@@ -120,12 +120,17 @@ public struct DatasetStore: Sendable {
         }
     }
 
-    /// Writes `text` as the current transcription, moves the recording to Validated and stores `date` as its
-    /// `validatedAt`. Validating a recording again, from the Validated page, replaces its date.
+    /// Moves the recording to Validated, writes `text` as the current transcription and stores `date` as its
+    /// `validatedAt`. `transcription.txt` is rewritten only when `text` differs from it, so its modification date
+    /// tells when the transcript was last corrected. Validating a recording again, from the Validated page,
+    /// replaces its date.
     @discardableResult
     func validate(id: String, text: String, date: Date = Date()) throws -> DatasetRecording {
         let moved = try move(try locate(id: id), to: .validated)
-        try write(text, to: moved.folder.appending(path: "transcription.txt"))
+        let transcription = moved.folder.appending(path: "transcription.txt")
+        if (try? String(contentsOf: transcription, encoding: .utf8)) != text {
+            try write(text, to: transcription)
+        }
         try stampValidation(in: moved.folder, date: date)
         return moved
     }

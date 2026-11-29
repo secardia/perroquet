@@ -151,6 +151,26 @@ final class DatasetStoreTests: XCTestCase {
         XCTAssertTrue(store.ids(in: .pending).isEmpty)
     }
 
+    func testValidatingUnchangedTextLeavesTheTranscriptionFileAlone() throws {
+        let recording = try store.addPending(samples: [0], transcription: record())
+        let pendingFile = recording.folder.appending(path: "transcription.txt")
+        let old = Date(timeIntervalSinceReferenceDate: 1_000)
+        try FileManager.default.setAttributes([.modificationDate: old], ofItemAtPath: pendingFile.path)
+
+        let validated = try store.validate(
+            id: recording.id, text: "hello world", date: Date(timeIntervalSinceReferenceDate: 2_000))
+        let file = validated.folder.appending(path: "transcription.txt")
+        func modified() throws -> Date? {
+            try FileManager.default.attributesOfItem(atPath: file.path)[.modificationDate] as? Date
+        }
+        XCTAssertEqual(try modified(), old)
+        XCTAssertEqual(try json(validated.folder.appending(path: "infos.json"))["validatedAt"] as? Double, 2_000)
+
+        try store.validate(id: recording.id, text: "fixed")
+        XCTAssertEqual(try text(file), "fixed")
+        XCTAssertNotEqual(try modified(), old)
+    }
+
     func testValidatedIDsAreOrderedByValidationDateThenUnstampedByID() throws {
         for (id, second) in [("a", 30.0), ("b", 10.0), ("c", 20.0)] {
             try store.addPending(samples: [0], transcription: record(), id: id)
