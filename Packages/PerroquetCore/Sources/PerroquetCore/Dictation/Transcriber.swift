@@ -32,20 +32,26 @@ public final class Transcriber: SpeechTranscribing {
         }
     }
 
-    /// Hugging Face repository of the model, stored in `infos.json`.
-    static let modelIdentifier = "FluidInference/parakeet-tdt-0.6b-v3-coreml"
+    /// Hugging Face repository of the downloaded model, stored in `infos.json`.
+    static let downloadedModelIdentifier = "FluidInference/parakeet-tdt-0.6b-v3-coreml"
+    /// A FluidAudio v3 folder placed here (e.g. a fine-tuned model) is loaded instead of the downloaded one.
+    /// Its `model_id.txt`, when present, gives the identifier stored in `infos.json`.
+    static let localModelDirectory = URL.applicationSupportDirectory
+        .appending(path: "Perroquet/Models/parakeet-local", directoryHint: .isDirectory)
     /// Human-readable model and runtime, shown in the Dictation tab.
     static let modelDisplayName = "Parakeet TDT 0.6B v3 · CoreML 6-bit · Neural Engine"
-    private static let modelVersion = AsrModelVersion.v3
+    private nonisolated static let modelVersion = AsrModelVersion.v3
     // `.int8` selects FluidAudio's default encoder, the 6-bit palettized one.
-    private static let encoderPrecision = ParakeetEncoderPrecision.int8
-    private static let encoderComputeUnits = MLComputeUnits.cpuAndNeuralEngine
+    private nonisolated static let encoderPrecision = ParakeetEncoderPrecision.int8
+    private nonisolated static let encoderComputeUnits = MLComputeUnits.cpuAndNeuralEngine
     /// Share of FluidAudio's overall progress taken by the download phase; dividing by it shows the download as 0–100 %.
     private static let downloadPhaseWeight = 0.5
 
     /// Model loading progress.
     public private(set) var state: State = .idle
     private var manager: AsrManager?
+    /// Identifier of the loaded model, stored in `infos.json`.
+    private(set) var modelIdentifier = Transcriber.downloadedModelIdentifier
 
     public init() {}
 
@@ -72,13 +78,7 @@ public final class Transcriber: SpeechTranscribing {
         }
         state = .downloading(0)
         do {
-            let models = try await AsrModels.downloadAndLoad(
-                version: Self.modelVersion,
-                encoderPrecision: Self.encoderPrecision,
-                encoderComputeUnits: Self.encoderComputeUnits,
-                progressHandler: { [weak self] progress in
-                    Task { @MainActor in self?.apply(progress) }
-                })
+            let models = try await loadModels()
             state = .loading
             let manager = AsrManager()
             try await manager.loadModels(models)
@@ -97,7 +97,44 @@ public final class Transcriber: SpeechTranscribing {
         guard let manager else { throw TranscriberError.notReady }
         var decoderState = try TdtDecoderState()
         let result = try await manager.transcribe(samples, decoderState: &decoderState, language: nil)
-        return TranscriptionRecord(result, modelIdentifier: Self.modelIdentifier)
+        return TranscriptionRecord(result, modelIdentifier: modelIdentifier)
+    }
+
+    /// The identifier of the model in `directory`, or nil when it holds no FluidAudio model.
+    /// It is the first line of `model_id.txt`, else `local/<folder name>`.
+    nonisolated static func localModelIdentifier(in directory: URL) -> String? {
+        guard FileManager.default.fileExists(atPath: directory.appending(path: "Encoder.mlmodelc").path) else {
+            return nil
+        }
+        let text = try? String(contentsOf: directory.appending(path: "model_id.txt"), encoding: .utf8)
+        let id = text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return id.isEmpty ? "local/\(directory.lastPathComponent)" : id
+    }
+
+    private func loadModels() async throws -> AsrModels {
+        let local = Self.localModelDirectory
+        guard let localIdentifier = Self.localModelIdentifier(in: local) else {
+            modelIdentifier = Self.downloadedModelIdentifier
+            return try await AsrModels.downloadAndLoad(
+                version: Self.modelVersion,
+                encoderPrecision: Self.encoderPrecision,
+                encoderComputeUnits: Self.encoderComputeUnits,
+                progressHandler: { [weak self] progress in
+                    Task { @MainActor in self?.apply(progress) }
+                })
+        }
+        state = .loading
+        modelIdentifier = localIdentifier
+        return try await Self.loadLocalModels(from: local)
+    }
+
+    /// Loads the model in `directory`. Creating the `MLModel`s takes seconds, so it runs off the main actor
+    /// to keep the menu bar item and the windows responsive at launch.
+    @concurrent
+    private nonisolated static func loadLocalModels(from directory: URL) async throws -> AsrModels {
+        try AsrModels.loadLocal(
+            from: directory, version: modelVersion,
+            encoderPrecision: encoderPrecision, encoderComputeUnits: encoderComputeUnits)
     }
 
     private func apply(_ progress: DownloadProgress) {
