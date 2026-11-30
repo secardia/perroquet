@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Keys that have no INFOPLIST_KEY_ build setting; Xcode merges them into the generated Info.plist. -->
+<plist version="1.0">
+<dict>
+	<!-- Since macOS 26, AppKit attaches one-time-code AutoFill to every text field: its suggestion panel opens under
+	     the search field, takes the key window and turns the I-beam into the arrow. Only fields with a one-time-code
+	     content type get it now, and Perroquet has none. -->
+	<key>NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac</key>
+	<true/>
+</dict>
+</plist>
