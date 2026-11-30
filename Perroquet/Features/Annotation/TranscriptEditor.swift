@@ -25,7 +25,7 @@ struct TranscriptEditor: NSViewRepresentable {
         scrollView.hasVerticalScroller = true
         scrollView.autohidesScrollers = true
         // TextKit 1: its temporary attributes redraw when removed, unlike TextKit 2 rendering attributes.
-        let textView = NSTextView(usingTextLayoutManager: false)
+        let textView = TranscriptTextView(usingTextLayoutManager: false)
         textView.minSize = .zero
         textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
@@ -135,5 +135,38 @@ struct TranscriptEditor: NSViewRepresentable {
                 layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: NSRange(match, in: string))
             }
         }
+    }
+}
+
+/// Text view where a click under the last line puts the caret on that line, under the pointer, from the press on: by
+/// default the press puts the caret at the end of the text and only the release moves it under the pointer.
+final class TranscriptTextView: NSTextView {
+    override func mouseDown(with event: NSEvent) {
+        // Only a plain single click is handled here: AppKit's own tracking would read the release, still under the
+        // text, as the end of the text and select up to it. Double clicks, modified clicks (shift extends, control
+        // opens the menu), and clicks while a dead key is pending keep the default behavior.
+        guard event.clickCount == 1, !hasMarkedText(),
+            event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+                .isDisjoint(with: [.shift, .command, .option, .control]),
+            let index = insertionIndexOnLastLine(under: event)
+        else { return super.mouseDown(with: event) }
+        window?.makeFirstResponder(self)
+        setSelectedRange(NSRange(location: index, length: 0))
+    }
+
+    /// Insertion index on the last line at the pointer's x when `event` is under that line; nil otherwise.
+    private func insertionIndexOnLastLine(under event: NSEvent) -> Int? {
+        guard let layout = layoutManager, let container = textContainer else { return nil }
+        layout.ensureLayout(for: container)
+        var line = layout.extraLineFragmentRect
+        if line.isEmpty {
+            guard layout.numberOfGlyphs > 0 else { return nil }
+            line = layout.lineFragmentRect(forGlyphAt: layout.numberOfGlyphs - 1, effectiveRange: nil)
+        }
+        line.origin.y += textContainerOrigin.y
+        var point = convert(event.locationInWindow, from: nil)
+        guard point.y > line.maxY else { return nil }
+        point.y = line.midY
+        return characterIndexForInsertion(at: point)
     }
 }
