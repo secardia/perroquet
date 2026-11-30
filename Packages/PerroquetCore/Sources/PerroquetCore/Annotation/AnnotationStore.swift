@@ -20,6 +20,12 @@ public final class AnnotationStore {
     public var pendingCount: Int { queue.count }
     /// Whether more pending recordings can be loaded into the list.
     public var hasMore: Bool { queue.hasMore }
+    /// Text of the search field, kept across page switches so it always matches the filtered list. Setting it
+    /// does not filter: `search(_:)` does.
+    public var searchText: String {
+        get { queue.searchText }
+        set { queue.searchText = newValue }
+    }
 
     @ObservationIgnored private let dataset: DatasetStore
     @ObservationIgnored private let queue: RecordingQueue

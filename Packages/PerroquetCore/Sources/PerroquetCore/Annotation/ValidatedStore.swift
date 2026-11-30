@@ -20,6 +20,12 @@ public final class ValidatedStore {
     public var validatedCount: Int { queue.count }
     /// Whether more validated recordings can be loaded into the list.
     public var hasMore: Bool { queue.hasMore }
+    /// Text of the search field, kept across page switches so it always matches the filtered list. Setting it
+    /// does not filter: `search(_:)` does.
+    public var searchText: String {
+        get { queue.searchText }
+        set { queue.searchText = newValue }
+    }
     /// The selected recording.
     public var current: DatasetRecording? { queue.recording(id: selectedID) }
 

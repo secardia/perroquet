@@ -109,6 +109,7 @@ final class ValidatedStoreTests: XCTestCase {
         store.select("a")
         await store.search("paris")
         XCTAssertEqual(store.recordings.map(\.id), ["c", "a"])
+        XCTAssertEqual(store.searchText, "paris")
         XCTAssertEqual(store.selectedID, "a")
         await store.search("revoir")
         XCTAssertEqual(store.selectedID, "b")

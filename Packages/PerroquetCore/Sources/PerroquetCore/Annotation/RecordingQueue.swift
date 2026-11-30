@@ -16,6 +16,9 @@ final class RecordingQueue {
     var hasMore: Bool { page.hasMore }
     /// Lazily read row details.
     let rows = RecordingRows()
+    /// Text of the search field, as typed. Lives here rather than in the page so it stays in step with the
+    /// filtered list when the page is left and opened again; `search` applies it.
+    var searchText = ""
 
     private var page: RecordingPage
     /// Every id of the status folder, in list order.
@@ -89,6 +92,7 @@ final class RecordingQueue {
     /// Shows only the recordings whose transcription contains `text`, ignoring case; all of them when `text` is
     /// blank. A newer search or reload supersedes this one. Reloads the page up to `keeping`.
     func search(_ text: String, keeping: () -> String?) async {
+        searchText = text
         query = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : text
         searchGeneration += 1
         let startedAt = searchGeneration

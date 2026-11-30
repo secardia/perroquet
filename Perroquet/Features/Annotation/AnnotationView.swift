@@ -7,15 +7,15 @@ struct AnnotationView: View {
     @Environment(ValidatedStore.self) private var validated
 
     @State private var draft = ""
-    @State private var query = ""
 
     var body: some View {
+        @Bindable var store = store
         VStack(spacing: 0) {
             PageHeader(title: "To review")
             if store.pendingCount > 0 {
                 HStack(spacing: 0) {
                     RecordingList(
-                        query: $query,
+                        query: $store.searchText,
                         recordings: store.recordings,
                         selectedID: store.current?.id,
                         rows: store.rows,
@@ -29,7 +29,7 @@ struct AnnotationView: View {
                             recording: current,
                             text: $draft,
                             shouldAutoplay: store.takeAutoplayRequest,
-                            highlight: query,
+                            highlight: store.searchText,
                             onDelete: store.delete,
                             onValidate: {
                                 try store.save(draft)
@@ -48,6 +48,6 @@ struct AnnotationView: View {
         .background(AppColors.background)
         .task { await store.reload() }
         .onChange(of: store.current?.id, initial: true) { draft = store.currentText }
-        .onChange(of: query) { Task { await store.search(query) } }
+        .onChange(of: store.searchText) { Task { await store.search(store.searchText) } }
     }
 }

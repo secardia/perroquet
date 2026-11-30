@@ -47,6 +47,7 @@ final class AnnotationStoreTests: XCTestCase {
         await session.search("chat")
         XCTAssertEqual(session.recordings.map(\.id), ["c", "a"])
         XCTAssertEqual(session.current?.id, "c")
+        XCTAssertEqual(session.searchText, "chat")
         XCTAssertEqual(session.currentText, "le CHAT mange")
         XCTAssertEqual(session.pendingCount, 4)
 
