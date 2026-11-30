@@ -65,6 +65,8 @@ training/remote.sh pull            # runs back to build/training/runs
 | `ara install <name>` | Copies `coreml/` to the folder the app loads | `~/Library/Application Support/Perroquet/Models/parakeet-local` |
 | `ara prefill <name>` | Re-transcribes the dictations still to annotate, skipping any text edited by hand, after a backup | `prefill/<name>-<time>.tgz` (backup) |
 
+`export` needs `base/oriloq.nemo` only as a template: it overwrites every weight except the preprocessor. If that file is lost but `base/oriloq-hf/` is still there, no MLX download is needed. Put `nvidia/parakeet-tdt-0.6b-v3`'s `.nemo` in its weights with `hf_to_nemo`, then run `convert/to_nemo.py <parakeet.nemo> <state.pt> base/oriloq.nemo`.
+
 ### The app side
 
 When `~/Library/Application Support/Perroquet/Models/parakeet-local/Encoder.mlmodelc` exists, `Transcriber.swift` loads the model from that folder instead of downloading FluidAudio's.
