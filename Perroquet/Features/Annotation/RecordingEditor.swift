@@ -7,8 +7,8 @@ struct RecordingEditor: View {
     @Binding var text: String
     /// Whether to start playing on arrival; called once per recording.
     let shouldAutoplay: () -> Bool
-    /// Searched text, marked in the transcript; blank marks nothing.
-    var highlight = ""
+    /// Search marked in the transcript; blank marks nothing.
+    var highlight = SearchQuery()
     let onDelete: () throws -> Void
     let onValidate: () throws -> Void
 

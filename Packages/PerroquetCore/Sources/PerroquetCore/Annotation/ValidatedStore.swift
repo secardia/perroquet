@@ -20,12 +20,6 @@ public final class ValidatedStore {
     public var validatedCount: Int { queue.count }
     /// Whether more validated recordings can be loaded into the list.
     public var hasMore: Bool { queue.hasMore }
-    /// Text of the search field, kept across page switches so it always matches the filtered list. Setting it
-    /// does not filter: `search(_:)` does.
-    public var searchText: String {
-        get { queue.searchText }
-        set { queue.searchText = newValue }
-    }
     /// The selected recording.
     public var current: DatasetRecording? { queue.recording(id: selectedID) }
 
@@ -58,10 +52,10 @@ public final class ValidatedStore {
         await queue.reload(keeping: { selectedID }) { _, _ in keepOrSelectFirst() }
     }
 
-    /// Shows only the validated recordings whose transcription contains `text`, ignoring case; all of them when
-    /// `text` is blank. Keeps the selection when it is still shown, otherwise selects the first match.
-    public func search(_ text: String) async {
-        await queue.search(text, keeping: { selectedID })
+    /// Shows only the validated recordings whose transcription matches `query`; all of them when `query` is
+    /// blank. Keeps the selection when it is still shown, otherwise selects the first match.
+    public func search(_ query: SearchQuery) async {
+        await queue.search(query, keeping: { selectedID })
         keepOrSelectFirst()
     }
 

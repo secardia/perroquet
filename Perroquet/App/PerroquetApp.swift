@@ -12,6 +12,7 @@ struct PerroquetApp: App {
     @State private var microphone: MicrophoneSelection
     @State private var launchAtLogin: LaunchAtLogin
     @State private var navigation = MainNavigation()
+    @State private var search = TranscriptSearch()
 
     init() {
         let dataset = DatasetStore()
@@ -68,6 +69,7 @@ struct PerroquetApp: App {
                 .environment(launchAtLogin)
                 .environment(annotation)
                 .environment(validated)
+                .environment(search)
                 .environment(navigation)
         }
         .defaultSize(width: 920, height: 600)

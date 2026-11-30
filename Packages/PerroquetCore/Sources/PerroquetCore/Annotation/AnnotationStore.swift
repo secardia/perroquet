@@ -20,12 +20,6 @@ public final class AnnotationStore {
     public var pendingCount: Int { queue.count }
     /// Whether more pending recordings can be loaded into the list.
     public var hasMore: Bool { queue.hasMore }
-    /// Text of the search field, kept across page switches so it always matches the filtered list. Setting it
-    /// does not filter: `search(_:)` does.
-    public var searchText: String {
-        get { queue.searchText }
-        set { queue.searchText = newValue }
-    }
 
     @ObservationIgnored private let dataset: DatasetStore
     @ObservationIgnored private let queue: RecordingQueue
@@ -71,10 +65,10 @@ public final class AnnotationStore {
         }
     }
 
-    /// Shows only the pending recordings whose transcription contains `text`, ignoring case; all of them when
-    /// `text` is blank. Keeps the current recording when it is still shown, otherwise opens the first match.
-    public func search(_ text: String) async {
-        await queue.search(text, keeping: { current?.id })
+    /// Shows only the pending recordings whose transcription matches `query`; all of them when `query` is
+    /// blank. Keeps the current recording when it is still shown, otherwise opens the first match.
+    public func search(_ query: SearchQuery) async {
+        await queue.search(query, keeping: { current?.id })
         keepOrOpenFirst()
     }
 

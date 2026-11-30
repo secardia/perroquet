@@ -291,6 +291,26 @@
         }
       }
     },
+    "Match case": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Respecter la casse"
+          }
+        }
+      }
+    },
+    "Match whole word": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mot entier"
+          }
+        }
+      }
+    },
     "Microphone": {
       "localizations": {
         "fr": {
@@ -357,6 +377,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Non autorisé"
+          }
+        }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Désactivé"
+          }
+        }
+      }
+    },
+    "On": {
+      "localizations": {
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Activé"
           }
         }
       }

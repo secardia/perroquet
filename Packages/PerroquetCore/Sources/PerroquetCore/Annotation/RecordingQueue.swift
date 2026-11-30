@@ -4,7 +4,7 @@ import Observation
 /// Shared machinery of a list of recordings of one status: paging, lazy row details, guarded reload,
 /// text search, navigation and the autoplay request.
 ///
-/// The list shows the listed ids whose transcription contains the search text, or all of them with no search.
+/// The list shows the listed ids whose transcription matches the search, or all of them with no search.
 @MainActor
 @Observable
 final class RecordingQueue {
@@ -16,15 +16,12 @@ final class RecordingQueue {
     var hasMore: Bool { page.hasMore }
     /// Lazily read row details.
     let rows = RecordingRows()
-    /// Text of the search field, as typed. Lives here rather than in the page so it stays in step with the
-    /// filtered list when the page is left and opened again; `search` applies it.
-    var searchText = ""
 
     private var page: RecordingPage
     /// Every id of the status folder, in list order.
     private var listed: [String] = []
-    /// Text searched in the transcriptions, ignoring case; empty shows every recording.
-    @ObservationIgnored private var query = ""
+    /// Search applied to the transcriptions; blank shows every recording.
+    @ObservationIgnored private var query = SearchQuery()
     @ObservationIgnored private let dataset: DatasetStore
     @ObservationIgnored private let status: RecordingStatus
     @ObservationIgnored private let scan: @Sendable (DatasetStore) async -> [String]
@@ -51,16 +48,15 @@ final class RecordingQueue {
         await Task.detached { dataset.ids(in: status) }.value
     }
 
-    /// The ids among `ids` whose transcription contains `query`, ignoring case, in the same order; all of them
-    /// when `query` is empty. Transcriptions are read on a background task.
+    /// The ids among `ids` whose transcription matches `query`, in the same order; all of them when `query` is
+    /// blank. Transcriptions are read on a background task.
     nonisolated static func matching(
-        _ query: String, in ids: [String], dataset: DatasetStore, status: RecordingStatus
+        _ query: SearchQuery, in ids: [String], dataset: DatasetStore, status: RecordingStatus
     ) async -> [String] {
-        if query.isEmpty { return ids }
+        if query.isBlank { return ids }
         return await Task.detached {
             ids.filter {
-                dataset.recording(id: $0, status: status)?.readTranscription()
-                    .range(of: query, options: .caseInsensitive) != nil
+                dataset.recording(id: $0, status: status).map { query.isFound(in: $0.readTranscription()) } ?? false
             }
         }.value
     }
@@ -73,7 +69,7 @@ final class RecordingQueue {
         guard signature != lastSignature else { return }
         let startedAt = generation
         let listed = await scan(dataset)
-        var searched: String
+        var searched: SearchQuery
         var shown: [String]
         repeat {
             searched = query
@@ -89,11 +85,12 @@ final class RecordingQueue {
         apply(listed, known)
     }
 
-    /// Shows only the recordings whose transcription contains `text`, ignoring case; all of them when `text` is
-    /// blank. A newer search or reload supersedes this one. Reloads the page up to `keeping`.
-    func search(_ text: String, keeping: () -> String?) async {
-        searchText = text
-        query = text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "" : text
+    /// Shows only the recordings whose transcription matches `searched`; all of them when it is blank. Does nothing
+    /// when `searched` is already applied. A newer search or reload supersedes this one. Reloads the page up to
+    /// `keeping`.
+    func search(_ searched: SearchQuery, keeping: () -> String?) async {
+        guard searched != query else { return }
+        query = searched
         searchGeneration += 1
         let startedAt = searchGeneration
         let matches = Set(await Self.matching(query, in: listed, dataset: dataset, status: status))

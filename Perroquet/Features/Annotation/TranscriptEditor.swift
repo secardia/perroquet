@@ -1,4 +1,5 @@
 import AppKit
+import PerroquetCore
 import SwiftUI
 
 /// Colour marking the occurrences of the searched text.
@@ -6,12 +7,12 @@ enum SearchHighlight {
     static let background = AppColors.accent.opacity(0.35)
 }
 
-/// Plain-text editor of a transcript that marks every occurrence of `highlight`, ignoring case, with temporary
+/// Plain-text editor of a transcript that marks every match of the search `highlight` with temporary
 /// attributes of the layout manager: the edited text never carries the marking, and every change is redrawn.
 struct TranscriptEditor: NSViewRepresentable {
     @Binding var text: String
-    /// Text to mark; blank marks nothing.
-    let highlight: String
+    /// Search to mark; blank marks nothing.
+    let highlight: SearchQuery
 
     func makeCoordinator() -> Coordinator {
         Coordinator(text: $text)
@@ -96,7 +97,7 @@ struct TranscriptEditor: NSViewRepresentable {
     @MainActor
     final class Coordinator: NSObject, NSTextViewDelegate {
         var text: Binding<String>
-        var highlight = ""
+        var highlight = SearchQuery()
         /// Undo history of this editor alone: the window's one is shared with the search field and outlives a
         /// transcript, so ⌘Z there could replay edits of the previous recording on the current one.
         let undo = UndoManager()
@@ -124,20 +125,14 @@ struct TranscriptEditor: NSViewRepresentable {
             mark(in: textView)
         }
 
-        /// Replaces the marking with the occurrences of `highlight` in the current text.
+        /// Replaces the marking with the matches of `highlight` in the current text.
         func mark(in textView: NSTextView) {
             guard let layout = textView.layoutManager else { return }
-            let string = textView.string as NSString
-            layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(location: 0, length: string.length))
-            guard !highlight.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+            let string = textView.string
+            layout.removeTemporaryAttribute(.backgroundColor, forCharacterRange: NSRange(string.startIndex..., in: string))
             let color = NSColor(SearchHighlight.background)
-            var from = 0
-            while from < string.length {
-                let found = string.range(
-                    of: highlight, options: .caseInsensitive, range: NSRange(location: from, length: string.length - from))
-                guard found.location != NSNotFound else { break }
-                layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: found)
-                from = NSMaxRange(found)
+            for match in highlight.matches(in: string) {
+                layout.addTemporaryAttribute(.backgroundColor, value: color, forCharacterRange: NSRange(match, in: string))
             }
         }
     }

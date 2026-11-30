@@ -44,10 +44,9 @@ final class AnnotationStoreTests: XCTestCase {
         let session = await store()
         session.select("b")
 
-        await session.search("chat")
+        await session.search(SearchQuery("chat"))
         XCTAssertEqual(session.recordings.map(\.id), ["c", "a"])
         XCTAssertEqual(session.current?.id, "c")
-        XCTAssertEqual(session.searchText, "chat")
         XCTAssertEqual(session.currentText, "le CHAT mange")
         XCTAssertEqual(session.pendingCount, 4)
 
@@ -55,13 +54,13 @@ final class AnnotationStoreTests: XCTestCase {
         XCTAssertEqual(session.current?.id, "a")
         XCTAssertEqual(session.pendingCount, 3)
 
-        await session.search("chat dort")
+        await session.search(SearchQuery("chat dort"))
         XCTAssertEqual(session.recordings.map(\.id), ["a"])
-        await session.search("aucun")
+        await session.search(SearchQuery("aucun"))
         XCTAssertTrue(session.recordings.isEmpty)
         XCTAssertNil(session.current)
 
-        await session.search("  ")
+        await session.search(SearchQuery("  "))
         XCTAssertEqual(session.recordings.map(\.id), ["d", "b", "a"])
         XCTAssertEqual(session.current?.id, "d")
     }
@@ -70,7 +69,7 @@ final class AnnotationStoreTests: XCTestCase {
         try add("a", text: "chat")
         try add("b", text: "chien")
         let session = await store()
-        await session.search("chat")
+        await session.search(SearchQuery("chat"))
         try add("c", text: "un chat")
         try add("d", text: "un chien")
         await session.reload()
