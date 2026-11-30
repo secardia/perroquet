@@ -5,6 +5,9 @@ ara prepare                     manifest, spliced audio, folds, segments from th
 ara cv <name> [fit options]     baseline + 5 folds + report (resumable: finished folds are skipped)
 ara fit --fold k|all ...        one training run (what cv and final call)
 ara final <name> [--steps N]    train on 100% (steps default: the cv suggestion)
+ara eval <name> [--cv]          score the final model <name> on the 5 folds, as run <name>-final
+                                (--cv: its 5 fold models, each on its own fold, as run <name>-cv)
+ara compare <run>...            baseline vs these runs on the same dictations -> runs/compare-*.md
 ara export <name>               merge, .nemo, CoreML 6-bit -> build/training/models/<name>/coreml
 ara install <name>              copy to the folder the app loads (restart Perroquet)
 ara prefill <name>              re-transcribe the dictations still to annotate with this model
@@ -63,6 +66,23 @@ def final(name: str, steps: int | None, extra: list[str]) -> None:
     run_fold(name, "all", ["--max-steps", str(steps), *extra])
 
 
+def evaluate(name: str, folds: bool) -> None:
+    for k in range(5):
+        run_fold("baseline", str(k), ["--max-steps", "0"])
+    for k in range(5):
+        weights = (
+            paths.RUNS
+            / name
+            / (f"fold{k}" if folds else "foldall")
+            / "trainable.safetensors"
+        )
+        run_fold(
+            f"{name}-{'cv' if folds else 'final'}",
+            str(k),
+            ["--max-steps", "0", "--init", str(weights)],
+        )
+
+
 def base(template: str, mlx: str, hf_config: str) -> None:
     from .export import convert
     from .nemo_to_hf import nemo_to_hf
@@ -100,6 +120,15 @@ def main() -> None:
     p = sub.add_parser("final")
     p.add_argument("name")
     p.add_argument("--steps", type=int)
+    p = sub.add_parser("eval")
+    p.add_argument("name")
+    p.add_argument(
+        "--cv",
+        action="store_true",
+        help="score the 5 fold models instead of the final one",
+    )
+    p = sub.add_parser("compare")
+    p.add_argument("runs", nargs="+")
     p = sub.add_parser("export")
     p.add_argument("name")
     p.add_argument("--run", help="run to export (default: the same name)")
@@ -123,6 +152,12 @@ def main() -> None:
         cv(args.name, extra)
     elif args.cmd == "final":
         final(args.name, args.steps, extra)
+    elif args.cmd == "eval":
+        evaluate(args.name, args.cv)
+    elif args.cmd == "compare":
+        from .score import write_comparison
+
+        print("report:", write_comparison(args.runs))
     elif args.cmd == "export":
         from .export import export
 

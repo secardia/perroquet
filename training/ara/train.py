@@ -12,6 +12,7 @@
 - Split: train on the segments of the other folds, minus 10% of their days held out as dev (checkpoint selection).
   The test fold is never used to choose anything. Test = the whole spliced dictations of the fold, one pass.
 Output: build/training/runs/<name>/fold<k>/{trainable.safetensors, log.jsonl, oof.json, summary.json}.
+foldall/ also gets trained_on.json, the ids of the dictations the final model learned from.
     ara fit --fold 0 --name ara-2 [--max-steps N] [--pilot]
     --fold all trains on 100% (final model, fixed --max-steps, no dev, no test).
     --max-steps 0 only evaluates: the base model, 6-bit-simulated, on the same files.
@@ -23,6 +24,7 @@ import json
 import math
 import random
 import time
+from pathlib import Path
 from typing import Any
 
 import jiwer
@@ -30,7 +32,7 @@ import numpy as np
 import psutil
 import torch
 import torch.nn.functional as F
-from safetensors.torch import save_file
+from safetensors.torch import load_file, save_file
 from torch import nn
 
 from .asr import SR, device, load_audio, load_model, manifest, transcribe
@@ -309,6 +311,11 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("--eval-batch", type=int, default=4)
     ap.add_argument("--seed", type=int, default=0)
     ap.add_argument(
+        "--init",
+        help="start from these trained weights (a run's trainable.safetensors); with --max-steps 0, scores that "
+        "model. Test dictations listed in the trained_on.json next to it are marked seen",
+    )
+    ap.add_argument(
         "--pilot",
         action="store_true",
         help="time and memory per step, no evaluation, no save",
@@ -338,6 +345,16 @@ def main(argv: list[str] | None = None) -> None:
     train, dev_set, test = split(args.fold, args.dev_frac, args.seed)
     model, processor = load_model(BASE_HF, dev)
     loras = setup_model(model, args.rank, args.alpha, args.lora_dropout)
+    seen: set[str] = set()
+    if args.init:
+        missing, unexpected = model.load_state_dict(load_file(args.init), strict=False)
+        trained = {n for n, p in model.named_parameters() if p.requires_grad}
+        if unexpected or trained & set(missing):
+            raise ValueError(
+                f"{args.init} does not match the recipe: {unexpected or sorted(trained & set(missing))[:5]}"
+            )
+        trained_on = Path(args.init).parent / "trained_on.json"
+        seen = set(json.loads(trained_on.read_text())) if trained_on.exists() else set()
     lora_params = [p for l in loras for p in (l.lora_A, l.lora_B)]
     lora_ids = {id(p) for p in lora_params}
     dec_params = [
@@ -483,10 +500,16 @@ def main(argv: list[str] | None = None) -> None:
     model.load_state_dict(best["state"], strict=False)
     for l in loras:
         l.qat = True
-    save_file(
-        {k: v.contiguous() for k, v in best["state"].items()},
-        str(out / "trainable.safetensors"),
-    )
+    if not (args.init and step == 0):  # scoring existing weights: no copy of them
+        save_file(
+            {k: v.contiguous() for k, v in best["state"].items()},
+            str(out / "trainable.safetensors"),
+        )
+    if (
+        args.fold == "all"
+    ):  # lets a later model be compared with this one on dictations it never saw
+        trained_on = sorted({s["id"] for s in train + dev_set})
+        (out / "trained_on.json").write_text(json.dumps(trained_on, indent=0))
 
     summary = {
         "best_step": best["step"],
@@ -505,6 +528,7 @@ def main(argv: list[str] | None = None) -> None:
                 },
                 "hyp": h,
                 "fold": int(args.fold),
+                "seen": r["id"] in seen,
             }
             for r, h in zip(test, hyps)
         ]
