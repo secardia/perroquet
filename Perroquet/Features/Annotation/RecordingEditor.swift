@@ -48,19 +48,10 @@ struct RecordingEditor: View {
     /// Full-width waveform above the transport controls, so the shaded silences stay readable.
     private var playerRow: some View {
         VStack(spacing: 8) {
-            WaveformView(
-                peaks: peaks,
-                progress: player.duration > 0 ? player.currentTime / player.duration : 0,
-                silences: silenceFractions
-            ) { fraction in
-                player.play(from: fraction * player.duration)
-            }
+            PlaybackWaveform(player: player, peaks: peaks, silences: silenceFractions)
             HStack(spacing: 12) {
                 playButton
-                Text(verbatim: "\(player.currentTime.clockText) / \(player.duration.clockText)")
-                    .font(.system(size: 12))
-                    .monospacedDigit()
-                    .foregroundStyle(AppColors.textSecondary)
+                PlaybackClock(player: player)
                 Spacer()
                 if speech != nil {
                     silenceSwitch
@@ -190,5 +181,35 @@ struct RecordingEditor: View {
 
     private static func format(rate: Double) -> String {
         rate.formatted(.number.precision(.fractionLength(0...2)))
+    }
+}
+
+/// Waveform with the playback position. It reads the position itself, so only it redraws about 30 times a second while
+/// playing, not the whole editor.
+private struct PlaybackWaveform: View {
+    let player: AudioPlayer
+    let peaks: [Float]?
+    let silences: [Range<Double>]
+
+    var body: some View {
+        WaveformView(
+            peaks: peaks,
+            progress: player.duration > 0 ? player.currentTime / player.duration : 0,
+            silences: silences
+        ) { fraction in
+            player.play(from: fraction * player.duration)
+        }
+    }
+}
+
+/// Position and length of the recording; reads the position itself for the same reason as `PlaybackWaveform`.
+private struct PlaybackClock: View {
+    let player: AudioPlayer
+
+    var body: some View {
+        Text(verbatim: "\(player.currentTime.clockText) / \(player.duration.clockText)")
+            .font(.system(size: 12))
+            .monospacedDigit()
+            .foregroundStyle(AppColors.textSecondary)
     }
 }

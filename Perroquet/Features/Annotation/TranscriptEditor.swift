@@ -73,7 +73,7 @@ struct TranscriptEditor: NSViewRepresentable {
             textView.scrollToBeginningOfDocument(nil)
             coordinator.undo.removeAllActions()
         }
-        // SwiftUI updates the view on every redraw of the editor (each tick of the player): mark only on change.
+        // SwiftUI updates the view on every redraw of the editor: mark only on change.
         if replaced || coordinator.highlight != highlight {
             coordinator.highlight = highlight
             coordinator.mark(in: textView)
