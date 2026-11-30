@@ -49,18 +49,34 @@ struct TranscriptEditor: NSViewRepresentable {
         textView.isContinuousSpellCheckingEnabled = false
         textView.drawsBackground = false
         textView.insertionPointColor = NSColor(AppColors.textPrimary)
+        // A plain-text view falls back on these when its text is emptied; without them, text typed into an empty
+        // editor has no colour and draws black.
+        textView.font = Self.attributes[.font] as? NSFont
+        textView.textColor = Self.attributes[.foregroundColor] as? NSColor
+        textView.defaultParagraphStyle = Self.attributes[.paragraphStyle] as? NSParagraphStyle
         textView.typingAttributes = Self.attributes
         return scrollView
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         let textView = Self.textView(in: scrollView)
-        context.coordinator.text = $text
-        if textView.string != text {
+        let coordinator = context.coordinator
+        coordinator.text = $text
+        let replaced = textView.string != text
+        if replaced {
+            // Another transcript (or a reloaded one): start at its top, and forget the undo history of the previous
+            // text, whose ranges no longer apply.
             textView.textStorage?.setAttributedString(NSAttributedString(string: text, attributes: Self.attributes))
+            textView.typingAttributes = Self.attributes
+            textView.setSelectedRange(NSRange(location: 0, length: 0))
+            textView.scrollToBeginningOfDocument(nil)
+            coordinator.undo.removeAllActions()
         }
-        context.coordinator.highlight = highlight
-        context.coordinator.mark(in: textView)
+        // SwiftUI updates the view on every redraw of the editor (each tick of the player): mark only on change.
+        if replaced || coordinator.highlight != highlight {
+            coordinator.highlight = highlight
+            coordinator.mark(in: textView)
+        }
     }
 
     private static let attributes: [NSAttributedString.Key: Any] = {
@@ -81,9 +97,25 @@ struct TranscriptEditor: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextViewDelegate {
         var text: Binding<String>
         var highlight = ""
+        /// Undo history of this editor alone: the window's one is shared with the search field and outlives a
+        /// transcript, so ⌘Z there could replay edits of the previous recording on the current one.
+        let undo = UndoManager()
 
         init(text: Binding<String>) {
             self.text = text
+        }
+
+        func undoManager(for view: NSTextView) -> UndoManager? {
+            undo
+        }
+
+        /// Every insertion (typing, paste, drop, accented letters composed with a dead key) takes the editor's
+        /// attributes, whatever the text view derived from the text around it.
+        func textView(
+            _ textView: NSTextView, shouldChangeTextIn affectedCharRange: NSRange, replacementString: String?
+        ) -> Bool {
+            textView.typingAttributes = TranscriptEditor.attributes
+            return true
         }
 
         func textDidChange(_ notification: Notification) {
