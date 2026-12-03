@@ -18,7 +18,7 @@ from pathlib import Path
 import jiwer
 import numpy as np
 
-from .paths import RUNS
+from .paths import OUTPUT
 
 RESAMPLES, SEED, N_FOLDS = 2000, 0, 5
 MINOR_WEIGHT = 0.5
@@ -133,7 +133,7 @@ def pooled(name: str) -> list[dict]:
     """The out-of-fold rows of the 5 folds of a run; raises if a fold is missing."""
     rows = []
     for k in range(N_FOLDS):
-        f = RUNS / name / f"fold{k}" / "oof.json"
+        f = OUTPUT / name / f"fold{k}" / "oof.json"
         if not f.exists():
             raise FileNotFoundError(f"{name}: fold {k} not finished ({f})")
         rows += json.loads(f.read_text())
@@ -211,7 +211,7 @@ def report(names: list[str], baseline: str) -> str:
 
 def summaries(name: str) -> list[dict]:
     return [
-        json.loads((RUNS / name / f"fold{k}" / "summary.json").read_text())
+        json.loads((OUTPUT / name / f"fold{k}" / "summary.json").read_text())
         for k in range(N_FOLDS)
     ]
 
@@ -230,13 +230,13 @@ def write_report(name: str, baseline: str = "baseline") -> Path:
     lines.append(
         f"\nSuggested steps for the final model (median best step × 1.25): **{suggested_steps(name)}**\n"
     )
-    path = RUNS / name / "report.md"
+    path = OUTPUT / name / "report.md"
     path.write_text("\n".join(lines) + report([name], baseline))
     return path
 
 
 def write_comparison(names: list[str], baseline: str = "baseline") -> Path:
-    path = RUNS / f"compare-{'-vs-'.join(names)}.md"
+    path = OUTPUT / f"compare-{'-vs-'.join(names)}.md"
     head = [
         f"# {baseline} vs {', '.join(names)}: every dictation scored by each model\n",
         f"- `{baseline}`: Oriloq, 6-bit, not fine-tuned.",

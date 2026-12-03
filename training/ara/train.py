@@ -1,6 +1,6 @@
 """The recipe (E2 in experiments/fine-tuning): LoRA on the encoder attention + full decoder/joint, from Oriloq, one cross-validation fold per call.
 
-- Model: build/training/base/oriloq-hf (transformers ParakeetForTDT, Oriloq weights). Preprocessor and tokenizer unchanged.
+- Model: cache/formatted/oriloq-hf (transformers ParakeetForTDT, Oriloq weights). Preprocessor and tokenizer unchanged.
 - Trained: LoRA r16/alpha32/dropout 0.1 on q/k/v/o of the 24 encoder attention blocks (as Oriloq), plus the full
   decoder (embedding, LSTM, projector), encoder_projector and joint head (the NeMo "decoder + joint", about 18 M).
   BatchNorm stays in eval mode (tiny batches would wreck its statistics). Layerdrop 0, SpecAugment as NeMo.
@@ -11,8 +11,9 @@
   Every evaluation (dev and test) palettizes the merged weights: the scores are those of the simulated 6-bit model.
 - Split: train on the segments of the other folds, minus 10% of their days held out as dev (checkpoint selection).
   The test fold is never used to choose anything. Test = the whole spliced dictations of the fold, one pass.
-Output: build/training/runs/<name>/fold<k>/{trainable.safetensors, log.jsonl, oof.json, summary.json}.
-foldall/ also gets trained_on.json, the ids of the dictations the final model learned from.
+Output: output/<name>/fold<k>/{log.jsonl, oof.json, summary.json}. Only foldall/ keeps its weights
+(trainable.safetensors, the adapter) and gets trained_on.json, the ids of the dictations the final model learned from:
+a fold model is only there to score its fold, and its oof.json holds that score.
     ara fit --fold 0 --name ara-2 [--max-steps N] [--pilot]
     --fold all trains on 100% (final model, fixed --max-steps, no dev, no test).
     --max-steps 0 only evaluates: the base model, 6-bit-simulated, on the same files.
@@ -36,7 +37,7 @@ from safetensors.torch import load_file, save_file
 from torch import nn
 
 from .asr import SR, device, load_audio, load_model, manifest, transcribe
-from .paths import BASE_HF, FOLDS, RUNS, SEGMENTS, WAVS
+from .paths import BASE_HF, FOLDS, OUTPUT, SEGMENTS, WAVS
 from .tdt import tdt_loss
 
 LORA_TARGETS = ("q_proj", "k_proj", "v_proj", "o_proj")
@@ -331,7 +332,7 @@ def main(argv: list[str] | None = None) -> None:
     cuda = dev.type == "cuda"
     args.batch_seconds = args.batch_seconds or (80.0 if cuda else 20.0)
     args.accum = args.accum or (1 if cuda else 4)
-    out = RUNS / args.name / f"fold{args.fold}"
+    out = OUTPUT / args.name / f"fold{args.fold}"
     out.mkdir(parents=True, exist_ok=True)
     log = (out / "log.jsonl").open("a")
 
@@ -500,7 +501,9 @@ def main(argv: list[str] | None = None) -> None:
     model.load_state_dict(best["state"], strict=False)
     for l in loras:
         l.qat = True
-    if not (args.init and step == 0):  # scoring existing weights: no copy of them
+    if args.fold == "all" and not (
+        args.init and step == 0
+    ):  # fold models are scored, not kept; scoring existing weights: no copy of them
         save_file(
             {k: v.contiguous() for k, v in best["state"].items()},
             str(out / "trainable.safetensors"),

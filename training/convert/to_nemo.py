@@ -1,5 +1,7 @@
-"""Load a NeMo state dict written by merge.py into the Oriloq .nemo and save it (mobius environment, nemo 2.3.1).
-python to_nemo.py <oriloq.nemo> <state.pt> <out.nemo>
+"""Load a NeMo state dict written by export.merge into a template .nemo and save it (mobius environment, nemo 2.3.1).
+python to_nemo.py <template.nemo> <state.pt> <out.nemo>
+The template is nvidia's parakeet-tdt-0.6b-v3.nemo: every weight is replaced, and its config, tokenizer and
+preprocessor are the same as Oriloq's.
 """
 
 import sys

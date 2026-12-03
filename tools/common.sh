@@ -28,12 +28,12 @@ pick_identity() {
   fi
 }
 
-# Builds the Perroquet scheme into $ROOT/build and prints the app path:
-# build_app <Debug|Release> <identity> <app name, e.g. "Perroquet Dev">.
-build_app() {
-  local config="$1" identity="$2" name="$3"
-  local app="$ROOT/build/Build/Products/$config/$name.app"
-  echo "→ Building ($config, signed with \"$identity\")…" >&2
+# The only build folder: every build of the app (Debug and Release) and of the package tests goes to $ROOT/build.
+# The app is always signed with the same identity: an unsigned or ad-hoc build there would replace the signed
+# Perroquet Dev.app, and macOS would ask again for the microphone and accessibility.
+# xcodebuild_app <Debug|Release> <identity>: builds the Perroquet scheme there, raw xcodebuild output on stdout.
+xcodebuild_app() {
+  local config="$1" identity="$2"
   xcodebuild \
     -project "$ROOT/Perroquet.xcodeproj" \
     -scheme Perroquet \
@@ -45,7 +45,17 @@ build_app() {
     CODE_SIGN_IDENTITY="$identity" \
     CODE_SIGNING_REQUIRED=YES \
     DEVELOPMENT_TEAM="" \
-    2>&1 | { grep -v -E 'DVTCoreDeviceCore|CoreSimulator|CoreDevice|DVTPlugIn|^Details:|^\s+Expected in' || true; } | tail -n 5 >&2 || exit 1
+    2>&1
+}
+
+# Builds the Perroquet scheme into $ROOT/build and prints the app path:
+# build_app <Debug|Release> <identity> <app name, e.g. "Perroquet Dev">.
+build_app() {
+  local config="$1" identity="$2" name="$3"
+  local app="$ROOT/build/Build/Products/$config/$name.app"
+  echo "→ Building ($config, signed with \"$identity\")…" >&2
+  xcodebuild_app "$config" "$identity" \
+    | { grep -v -E 'DVTCoreDeviceCore|CoreSimulator|CoreDevice|DVTPlugIn|^Details:|^\s+Expected in' || true; } | tail -n 5 >&2 || exit 1
   if [[ ! -d "$app" ]]; then
     echo "error: binary not found: $app" >&2
     exit 1

@@ -8,3 +8,5 @@ data/
 .whackagent/
 .build/
 .swiftpm/
+cache/
+output/

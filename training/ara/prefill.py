@@ -2,7 +2,7 @@
 
 Only Pending_Recordings whose text was never edited (transcription.txt == transcription_raw.txt) are touched.
 An id present in several datasets (a Dev copy of a prod dictation) is transcribed once and written to every copy.
-Before writing, the texts and infos.json of every touched folder are saved to build/training/prefill/<model>-<time>.tgz.
+Before writing, the texts and infos.json of every touched folder are saved to output/prefill/<model>-<time>.tgz.
 Each folder gets transcription.txt = transcription_raw.txt = the new text, and infos.json modelIdentifier = the model id.
 """
 
@@ -13,7 +13,7 @@ import time
 from collections import defaultdict
 from pathlib import Path
 
-from .paths import WORK
+from .paths import PREFILL_BACKUPS
 from .runner import runner, transcribe
 
 
@@ -38,7 +38,7 @@ def prefill(model_dir: Path, datasets: list[Path]) -> None:
     model_id = (model_dir / "model_id.txt").read_text().strip()
     todo = pending(datasets)
     work = (
-        WORK / "prefill" / f"{model_id.split('/')[-1]}-{time.strftime('%Y%m%d-%H%M%S')}"
+        PREFILL_BACKUPS / f"{model_id.split('/')[-1]}-{time.strftime('%Y%m%d-%H%M%S')}"
     )
     work.mkdir(parents=True)
     rows = [

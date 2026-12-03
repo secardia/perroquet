@@ -19,18 +19,19 @@ The study behind the recipe, its choices and Ara-1's results are in [experiments
 tools/promote_dev_dictations.py   # dry run; --apply with both apps quit
 cd training
 uv run ara prepare                 # Mac (MPS) or any GPU: manifest, spliced audio, folds, 15 s segments
-uv run ara cv ara-2                # 5 folds + baseline, ~2.5 h on an RTX 4070; resumable
-uv run ara final ara-2             # 100% of the data, steps = median best step × 1.25
-uv run ara eval ara-2              # the final model on the 5 folds (all seen), as run ara-2-final
-uv run ara eval ara-1 --cv         # the previous release: its 5 fold models (ara-1-cv) and its final model (ara-1-final)
-uv run ara eval ara-1
-uv run ara compare ara-1-cv ara-2 ara-1-final ara-2-final   # vs Oriloq: build/training/runs/compare-*.md
-uv run ara export ara-2            # Mac only (CoreML): build/training/models/ara-2/coreml
-uv run ara install ara-2           # then restart Perroquet
-uv run ara prefill ara-2           # optional: re-transcribe the dictations still to annotate
+uv run ara cv ara-3                # 5 folds + baseline, ~2.5 h on an RTX 4070; resumable
+uv run ara final ara-3             # 100% of the data, steps = median best step × 1.25
+uv run ara eval ara-2              # the previous release on the 5 folds, as run ara-2-final
+uv run ara eval ara-3              # the new one (it has seen everything), as run ara-3-final
+uv run ara compare ara-3 ara-2-final ara-3-final   # vs Oriloq: output/compare-*.md
+uv run ara export ara-3            # Mac only (CoreML): output/ara-3/coreml
+uv run ara install ara-3           # then restart Perroquet
+uv run ara prefill ara-3           # optional: re-transcribe the dictations still to annotate
 ```
 
-Read `build/training/runs/ara-2/report.md` before going past `cv`. Only ship the new model if it beats the baseline on all dictations, and if no category of dictations (each pre-filling model, short and long dictations) gets worse.
+Read `output/ara-3/report.md` before going past `cv`. Only ship the new model if it beats the baseline on all dictations, and if no category of dictations (each pre-filling model, short and long dictations) gets worse.
+
+Against the previous release: `ara-2-final` has seen the dictations it was trained on (its `trained_on.json`), so only the dictations added since compare it fairly with `ara-3`, whose cross-validation scores each dictation by a fold model that did not see it. `compare` gives every slice on those unseen dictations too. If the recipe changed, also run the old recipe with `ara cv` under another name: the two cross-validations then share the same folds.
 
 ### On the Windows PC (RTX 4070, WSL)
 
@@ -38,12 +39,12 @@ Read `build/training/runs/ara-2/report.md` before going past `cv`. Only ship the
 
 ```bash
 export ARA_HOST=secardia@192.168.1.195
-training/remote.sh push            # code, base weights, prepared data
-training/remote.sh run cv ara-2    # detached: closing SSH does not stop it
+training/remote.sh push            # code, cache/formatted, output/ without CoreML
+training/remote.sh run cv ara-3    # detached: closing SSH does not stop it
 training/remote.sh log
-training/remote.sh run final ara-2
-training/remote.sh night ara-2 ara-1  # or all of it in a row: cv, final, the evals and compare
-training/remote.sh pull            # runs back to build/training/runs
+training/remote.sh run final ara-3
+training/remote.sh night ara-3 ara-2  # or all of it in a row: cv, final, the evals and compare
+training/remote.sh pull            # output/ back
 ```
 
 - Keep Windows from sleeping while it runs: CUDA does not survive standby in WSL.
@@ -52,20 +53,31 @@ training/remote.sh pull            # runs back to build/training/runs
 
 ## Commands
 
-| Command | Does | Output (in `build/training/`) |
+| Command | Does | Output |
 |---|---|---|
-| `ara base <template.nemo> <oriloq.safetensors> <hf-v3-dir>` | Once: rebuilds Oriloq's `.nemo` from its MLX weights, then the transformers copy | `base/oriloq.nemo`, `base/oriloq-hf/` |
-| `ara prepare` | Lists the validated dictations of prod and Dev (a Dev copy of a prod dictation counts once). Splices them as the app does, assigns new days to folds (existing ones keep theirs), and cuts 15 s segments | `data/{manifest,folds,segments}.json`, `data/wav/` |
-| `ara cv <name> [fit options]` | Baseline (base model, 6-bit simulated) and recipe on the 5 folds. Each dictation is scored by the model that did not see it | `runs/{baseline,<name>}/fold<k>/`, `runs/<name>/report.md` |
-| `ara final <name> [--steps N]` | Trains on 100% of the dictations | `runs/<name>/foldall/{trainable.safetensors, trained_on.json}` |
-| `ara eval <name> [--cv]` | Scores the final model `<name>` on the 5 folds; the dictations it trained on (`trained_on.json`) are marked seen. `--cv`: its 5 fold models, each on its own fold | `runs/<name>-final/` or `runs/<name>-cv/` |
-| `ara compare <run>...` | Baseline and these runs on the same dictations, in every scoring of `score.py` (normalized, +case, +punct, strict, lax). When a run has seen some of them, every slice is also given on the others | `runs/compare-<runs>.md` |
-| `ara fit --fold k\|all --name <name> ...` | One run, with every recipe option (`ara fit --help`) | `runs/<name>/fold<k>/` |
-| `ara export <name>` | Merges LoRA into the base weights, then `.nemo`, CoreML, the 6-bit encoder and the model card | `models/<name>/{coreml/, card.json}` |
-| `ara install <name>` | Copies `coreml/` to the folder the app loads | `~/Library/Application Support/Perroquet/Models/parakeet-local` |
-| `ara prefill <name>` | Re-transcribes the dictations still to annotate, skipping any text edited by hand, after a backup | `prefill/<name>-<time>.tgz` (backup) |
+| `ara base <oriloq.safetensors> <hf-v3-dir>` | Once: rebuilds Oriloq's `.nemo` from its MLX weights on the template, then keeps only the transformers copy | `cache/formatted/oriloq-hf/` |
+| `ara prepare` | Lists the validated dictations of prod and Dev (a Dev copy of a prod dictation counts once). Splices them as the app does, assigns new days to folds (existing ones keep theirs while `cache/` lives), and cuts 15 s segments | `cache/formatted/data/{manifest,folds,segments}.json`, `data/wav/` |
+| `ara cv <name> [fit options]` | Baseline (base model, 6-bit simulated) and recipe on the 5 folds. Each dictation is scored by the model that did not see it. The fold models are not kept: their scores are in `oof.json` | `output/{baseline,<name>}/fold<k>/`, `output/<name>/report.md` |
+| `ara final <name> [--steps N]` | Trains on 100% of the dictations | `output/<name>/foldall/{trainable.safetensors, trained_on.json}` |
+| `ara eval <name>` | Scores the final model `<name>` on the 5 folds; the dictations it trained on (`trained_on.json`) are marked seen | `output/<name>-final/` |
+| `ara compare <run>...` | Baseline and these runs on the same dictations, in every scoring of `score.py` (normalized, +case, +punct, strict, lax). When a run has seen some of them, every slice is also given on the others | `output/compare-<runs>.md` |
+| `ara fit --fold k\|all --name <name> ...` | One run, with every recipe option (`ara fit --help`) | `output/<name>/fold<k>/` |
+| `ara export <name>` | Merges LoRA into the base weights, then `.nemo`, CoreML, the 6-bit encoder and the model card | `output/<name>/{coreml/, card.json}` |
+| `ara install <name>` | Copies `coreml/` to the folder the app loads, then moves this cycle's evaluations (`baseline`, `*-final`, `compare-*.md`) into the release | `~/Library/Application Support/Perroquet/Models/parakeet-local`, `output/<name>/evals/` |
+| `ara prefill <name>` | Re-transcribes the dictations still to annotate, skipping any text edited by hand, after a backup | `output/prefill/<name>-<time>.tgz` (backup) |
 
-`export` needs `base/oriloq.nemo` only as a template: it overwrites every weight except the preprocessor. If that file is lost but `base/oriloq-hf/` is still there, no MLX download is needed. Put `nvidia/parakeet-tdt-0.6b-v3`'s `.nemo` in its weights with `hf_to_nemo`, then run `convert/to_nemo.py <parakeet.nemo> <state.pt> base/oriloq.nemo`.
+## Files
+
+Everything generated is outside git, at the repo root:
+
+| Path | Contents | If lost |
+|---|---|---|
+| `cache/raw/parakeet-tdt-0.6b-v3.nemo` | nvidia's `.nemo`, downloaded as is. Template of `base` and `export`: they replace every weight, and its config, tokenizer and preprocessor are the same as Oriloq's | download it again |
+| `cache/formatted/oriloq-hf/` | Oriloq in transformers format, float32 (2.3 GB): the only weights a training reads | `ara base` from Oriloq's MLX weights |
+| `cache/formatted/data/` | What `ara prepare` makes from the app's dictations | `ara prepare`; a dictation deleted from the app is gone |
+| `output/<name>/` | A release, standalone: `foldall/trainable.safetensors` (the adapter, 81 MB: LoRA, decoder, joint), `foldall/log.jsonl` (first line: every training option), `foldall/trained_on.json`, `fold<k>/oof.json` (each dictation's id, reference, fold and transcription), `report.md`, `card.json`, `coreml/` (the shipped model), `evals/` | keep it |
+
+A release can be retrained from Oriloq, its options, its dictation ids and its commit (`card.json`). It is compared with a new one through its adapter, on the dictations it never saw. The shipped `coreml/` is kept because re-exporting the same adapter does not give the same model to the bit (6 of 378 dictations differ by a comma or a word).
 
 ### The app side
 

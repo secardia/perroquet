@@ -1,4 +1,8 @@
-"""Where everything lives. Code is in training/, every generated file in build/training/ (not committed)."""
+"""Where everything lives. Code is in training/; generated files in cache/ and output/ at the repo root (not committed).
+
+cache/ can be deleted at any time: raw/ is downloaded again, formatted/ rebuilt by `ara base` and `ara prepare`.
+output/ is what a training produces and must be kept: one folder per run, the shipped models among them.
+"""
 
 from pathlib import Path
 
@@ -7,19 +11,27 @@ TRAINING = ROOT / "training"
 CONVERT = TRAINING / "convert"
 RUNNER = ROOT / "build" / "ffrunner" / "release" / "ffrunner"
 
-WORK = ROOT / "build" / "training"
-BASE = WORK / "base"  # oriloq.nemo and oriloq-hf, made once by `ara base`
-BASE_NEMO = BASE / "oriloq.nemo"
-BASE_HF = BASE / "oriloq-hf"
+CACHE = ROOT / "cache"
+RAW = CACHE / "raw"  # downloaded as is
+TEMPLATE_NEMO = (
+    RAW / "parakeet-tdt-0.6b-v3.nemo"
+)  # nvidia's .nemo: template of `ara base` and `ara export` (config, tokenizer, preprocessor)
+FORMATTED = CACHE / "formatted"  # the minimum a training reads
+BASE_HF = (
+    FORMATTED / "oriloq-hf"
+)  # transformers copy of Oriloq, made once by `ara base`
 DATA = (
-    WORK / "data"
+    FORMATTED / "data"
 )  # manifest.json, wav/, folds.json, segments.json, rebuilt by `ara prepare`
 WAVS = DATA / "wav"
 MANIFEST = DATA / "manifest.json"
 FOLDS = DATA / "folds.json"
 SEGMENTS = DATA / "segments.json"
-RUNS = WORK / "runs"  # runs/<name>/fold<k>|foldall/
-MODELS = WORK / "models"  # models/<name>/{card.json, coreml/}
+
+OUTPUT = (
+    ROOT / "output"
+)  # <run>/{fold<k>/, foldall/, report.md, card.json, coreml/}, compare-*.md
+PREFILL_BACKUPS = OUTPUT / "prefill"
 
 APP_SUPPORT = Path.home() / "Library" / "Application Support"
 DATASETS = [

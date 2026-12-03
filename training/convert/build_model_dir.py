@@ -3,7 +3,7 @@
     python build_model_dir.py <mobius_out_dir> <base_fluidaudio_dir> <dest_dir>
 
 - Encoder.mlmodelc: 6-bit palette, one 64-entry LUT per tensor (k-means), as FluidInference's shipped encoder.
-- Encoder_v2.mlmodelc: int8 linear symmetric per-channel, weight_threshold 2048 (mobius parakeet-ultra recipe).
+- No Encoder_v2.mlmodelc (int8): the app loads only the 6-bit encoder (experiments/encoder-precision).
 - Decoder.mlmodelc, JointDecisionv3.mlmodelc: compiled as exported (fp16).
 - Preprocessor.mlmodelc, parakeet_vocab.json: copied from the base folder (no learned weights / same tokenizer).
 Run in the mobius environment (coremltools 9.0b1).
@@ -62,18 +62,6 @@ def main(src: Path, base: Path, dest: Path) -> None:
         ),
     )
     compile_to(pal, dest / "Encoder.mlmodelc", work / "enc6.mlpackage")
-    q8 = cto.linear_quantize_weights(
-        fp16,
-        cto.OptimizationConfig(
-            global_config=cto.OpLinearQuantizerConfig(
-                mode="linear_symmetric",
-                dtype="int8",
-                granularity="per_channel",
-                weight_threshold=2048,
-            )
-        ),
-    )
-    compile_to(q8, dest / "Encoder_v2.mlmodelc", work / "enc8.mlpackage")
     compile_to(
         src / "parakeet_decoder.mlpackage", dest / "Decoder.mlmodelc", work / "x"
     )
