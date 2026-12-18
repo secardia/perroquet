@@ -20,6 +20,10 @@ public final class AudioPlayer {
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: NSObjectProtocol?
     @ObservationIgnored private var rate: Float = 1
+    /// Linear gain for the current and every later recording.
+    @ObservationIgnored private var gainFactor: Float = 1
+    /// Gain of the loaded item.
+    @ObservationIgnored private var gain = PlaybackGain()
     /// Below this distance a skip is not worth a seek, in seconds.
     private static let skipTolerance: TimeInterval = 0.02
 
@@ -33,6 +37,9 @@ public final class AudioPlayer {
         let asset = AVURLAsset(url: url, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
         let item = AVPlayerItem(asset: asset)
         item.audioTimePitchAlgorithm = .timeDomain
+        let itemGain = PlaybackGain()
+        itemGain.value = gainFactor
+        gain = itemGain
         let next = AVPlayer(playerItem: item)
         next.defaultRate = rate
         player = next
@@ -57,6 +64,9 @@ public final class AudioPlayer {
                 guard player === next else { return }
                 duration = length.seconds
                 if isPlaying { skipSilence(at: currentTime) }
+                if let track = try? await asset.loadTracks(withMediaType: .audio).first, player === next {
+                    item.audioMix = itemGain.audioMix(for: track)
+                }
             } catch {
                 guard player === next else { return }
                 errorMessage = String(localized: "Cannot open \(url.lastPathComponent): \(error.localizedDescription)", bundle: .module)
@@ -95,6 +105,13 @@ public final class AudioPlayer {
         rate = Float(value)
         player?.defaultRate = rate
         if isPlaying { player?.rate = rate }
+    }
+
+    /// Sets the linear gain (1 leaves the samples unchanged) for the current and every later recording, applied
+    /// immediately while playing; samples pushed past full scale are clipped.
+    public func setGain(_ factor: Float) {
+        gainFactor = factor
+        gain.value = factor
     }
 
     /// Stops playback and unloads the file.

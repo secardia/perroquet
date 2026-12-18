@@ -22,6 +22,13 @@ final class WaveformTests: XCTestCase {
         XCTAssertTrue(peaks.allSatisfy { (0...1).contains($0) })
     }
 
+    func testAnalysisGivesTheLoudestSample() async throws {
+        let samples = [Float](repeating: 0.1, count: 8_000) + [Float](repeating: -0.4, count: 8_000)
+        try FLACEncoder.write(samples: samples, sampleRate: 16_000, to: url)
+        let analysis = await Waveform.analysis(of: url, buckets: 10)
+        XCTAssertEqual(analysis.loudest, 0.4, accuracy: 0.01)
+    }
+
     func testSilenceStaysFlat() async throws {
         try FLACEncoder.write(samples: [Float](repeating: 0, count: 1_600), sampleRate: 16_000, to: url)
         let peaks = await Waveform.peaks(of: url, buckets: 5)

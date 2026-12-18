@@ -14,6 +14,8 @@ struct RecordingEditor: View {
 
     @State private var player = AudioPlayer()
     @State private var peaks: [Float]?
+    /// Loudest sample of the recording, once read; the playback gain brings it to `normalizedPeak`.
+    @State private var loudest: Float?
     @State private var speech: SpeechSpans?
     @State private var actionError: String?
     @AppStorage("playbackRate") private var rate = 1.0
@@ -22,6 +24,12 @@ struct RecordingEditor: View {
 
     /// Speeds the speed button cycles through.
     private static let rates = [1, 1.5, 2]
+    /// Level the loudest sample is normalized to: -1 dBFS.
+    private static let normalizedPeak: Float = 0.891
+    /// Extra gain over the normalized level, +6 dB, calibrated by ear; louder parts are clipped.
+    private static let boost: Float = 1.995
+    /// Largest normalization gain, +30 dB, so a near-silent recording is not blown up to noise.
+    private static let maxNormalization: Float = 31.6
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -135,6 +143,12 @@ struct RecordingEditor: View {
         .help("Playback speed")
     }
 
+    /// Normalizes the recording's loudest sample to `normalizedPeak`, then adds `boost`.
+    private func applyGain() {
+        let normalization = loudest.map { $0 > 0 ? min(Self.normalizedPeak / $0, Self.maxNormalization) : 1 } ?? 1
+        player.setGain(normalization * Self.boost)
+    }
+
     private var bottomBar: some View {
         HStack(spacing: 8) {
             Spacer()
@@ -165,13 +179,19 @@ struct RecordingEditor: View {
     private func arrive() async {
         actionError = nil
         peaks = nil
+        loudest = nil
+        applyGain()
         if !Self.rates.contains(rate) { rate = 1 }
         speech = recording.readSpeechSpans()
         player.skippedSilences = skipsSilences ? speech : nil
         player.setRate(rate)
         player.load(recording.audio, autoplay: shouldAutoplay())
-        let computed = await Waveform.peaks(of: recording.audio)
-        if !Task.isCancelled { peaks = computed.isEmpty ? nil : computed }
+        let analysis = await Waveform.analysis(of: recording.audio)
+        if !Task.isCancelled {
+            peaks = analysis.peaks.isEmpty ? nil : analysis.peaks
+            loudest = analysis.loudest
+            applyGain()
+        }
     }
 
     /// The speed after `rate` in `rates`, back to the first after the last one.
